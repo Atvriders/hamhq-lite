@@ -118,19 +118,24 @@ def test_payload_top_level_shape_is_the_agreed_schema(screen, fonts,
     }, 'top-level payload keys drifted from the agreed schema'
     assert p['schema'] == 1
     # 1.0.11 added proc_age_s (app), clock_step_s and ntp_synced (host), and
-    # present / slow_frames / glyph (perf). Additive: the receiver stores any
-    # field inside its limits, and its public projection picks these by name.
+    # present / slow_frames / glyph (perf). 1.0.12 added ntp_last_sync_age_s
+    # (host) and image_prep (perf). Additive: the receiver stores any field
+    # inside its limits, and its public projection picks these by name.
     assert set(p['app']) == {'version', 'mode', 'install', 'proc_age_s'}
     assert p['app']['mode'] == 'pygame'
     assert set(p['host']) == {'model', 'cpu', 'cores', 'mem_total_kb',
                               'kernel', 'os', 'python', 'uptime_s',
-                              'clock_step_s', 'ntp_synced'}
+                              'clock_step_s', 'ntp_synced',
+                              'ntp_last_sync_age_s'}
     assert set(p['display']) == {'sdl_driver', 'bitsize', 'size',
                                  'fullscreen'}
     assert set(p['versions']) == {'pygame', 'sdl', 'cairosvg', 'cpulimit'}
     assert set(p['perf']) == {'frame_ms', 'panel_ms', 'boot_to_first_paint_s',
-                              'present', 'slow_frames', 'glyph'}
+                              'present', 'slow_frames', 'glyph',
+                              'image_prep'}
     assert set(p['perf']['frame_ms']) == {'p50', 'p90', 'p99', 'n'}
+    assert set(p['perf']['image_prep']) == {'threaded', 'jobs', 'failed',
+                                            'pending', 'last_ms', 'max_ms'}
     assert re.match(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$', p['sent_at'])
 
 

@@ -217,11 +217,12 @@ def test_fetch_section_covers_every_fetcher():
 
 def test_boot_section_keys():
     d = _body()['boot']
-    assert set(d) == {'started_at', 'uptime_s', 'disk_warm', 'restored',
-                      'first_ok_s'}
+    assert set(d) == {'started_at', 'uptime_s', 'clock_step_s', 'disk_warm',
+                      'restored', 'first_ok_s'}
     assert set(d['first_ok_s']) == set(server._FETCH_NAMES)
     assert d['started_at'] > 0
     assert d['uptime_s'] >= 0
+    assert isinstance(d['clock_step_s'], float)
 
 
 def test_process_section_reports_rss_threads_and_python():
@@ -748,6 +749,77 @@ def test_disk_cold_when_nothing_was_restored(tmp_path, monkeypatch):
     assert d['boot']['disk_warm'] is False
     assert d['boot']['restored'] == []
     assert d['cache']['muf_image_png']['from_disk'] is False
+
+
+# ---------------------------------------------------------------------------
+# Wall-clock step since the server started
+#
+# A field report's clock had been stepped back ~9.5 s just after the services
+# restarted — before the client process existed, so the client's own
+# host.clock_step_s read 0. The only evidence was derivable by hand from this
+# body: now - started_at was 1140.5 s while the monotonic uptime_s was 1150.
+# ---------------------------------------------------------------------------
+
+
+def _pin_clocks(monkeypatch, elapsed_s, wall_offset_s):
+    """Pin the clocks server.py reads: `elapsed_s` of monotonic time since it
+    was imported, with the wall clock `wall_offset_s` away from where that
+    elapsed time should have put it (negative = stepped back)."""
+    monkeypatch.setattr(server.time, 'monotonic',
+                        lambda: server._BOOT_MONOTONIC + elapsed_s)
+    monkeypatch.setattr(server.time, 'time',
+                        lambda: server._BOOT_EPOCH + elapsed_s + wall_offset_s)
+
+
+def test_clock_step_is_zero_when_nothing_stepped(monkeypatch):
+    _pin_clocks(monkeypatch, 600.0, 0.0)
+    assert server._clock_step_s() == 0.0
+
+
+def test_a_backward_clock_step_reads_negative(monkeypatch):
+    _pin_clocks(monkeypatch, 1150.0, -9.5)
+    assert server._clock_step_s() == -9.5
+
+
+def test_a_forward_clock_step_reads_positive(monkeypatch):
+    _pin_clocks(monkeypatch, 60.0, 3.2)
+    assert server._clock_step_s() == 3.2
+
+
+def test_sub_resolution_jitter_is_a_plain_zero_not_minus_zero(monkeypatch):
+    """round() would keep the sign of -0.02 s, and '-0.0' in the transmitted
+    JSON reads as a backward step that never happened."""
+    _pin_clocks(monkeypatch, 600.0, -0.02)
+    assert json.dumps(server._clock_step_s()) == '0.0'
+
+
+@pytest.mark.parametrize('clock', ['time', 'monotonic'])
+def test_clock_step_is_none_instead_of_raising(monkeypatch, clock):
+    """The snapshot is documented never to raise; this helper must not be the
+    first thing in it that can."""
+    def broken():
+        raise OSError('clock unavailable')
+    monkeypatch.setattr(server.time, clock, broken)
+    assert server._clock_step_s() is None
+
+
+def test_snapshot_reports_the_step_at_the_same_instant_as_now(monkeypatch):
+    """The field report's numbers. Monotonic time leaps 7 s on every read
+    here, so a snapshot that read the clocks more than once would report an
+    uptime_s / clock_step_s that disagree with its own `now`."""
+    reads = iter(range(1000))
+    monkeypatch.setattr(
+        server.time, 'monotonic',
+        lambda: server._BOOT_MONOTONIC + 1150.0 + 7.0 * next(reads))
+    monkeypatch.setattr(server.time, 'time',
+                        lambda: server._BOOT_EPOCH + 1140.5)
+    d = server._diagnostics_snapshot()
+    boot = d['boot']
+    assert boot['clock_step_s'] == -9.5
+    assert boot['uptime_s'] == 1150
+    assert d['now'] - boot['started_at'] == pytest.approx(1140.5)
+    assert (d['now'] - boot['started_at']) - boot['uptime_s'] == \
+        pytest.approx(boot['clock_step_s'])
 
 
 # ---------------------------------------------------------------------------

@@ -1923,9 +1923,41 @@ def _proc_self_status():
     return rss, threads
 
 
+def _clock_step_s(now=None, mono=None):
+    """Net wall-clock step since this process started, in seconds, or None.
+
+    Negative means the clock was stepped BACK. Why the server measures this
+    at all: the Pi has no RTC, so its clock drifts until systemd-timesyncd
+    next reaches a time server, which then steps it (an offset under 0.4 s
+    is slewed instead, and moves nothing here) — and a step that lands
+    before the client process starts is invisible to the client's own
+    host.clock_step_s, which can only measure from its own start. The server
+    starts first. A field report's ~9.5 s backward step was recoverable only
+    by hand, from (now - started_at) vs uptime_s; this states it directly.
+
+    `now` / `mono` take the readings a caller already holds, so the step
+    agrees with the `now` it is reported beside. Never raises.
+    """
+    try:
+        if now is None:
+            now = time.time()
+        if mono is None:
+            mono = time.monotonic()
+        step = round((now - mono) - (_BOOT_EPOCH - _BOOT_MONOTONIC), 1)
+        # A few ms of negative jitter rounds to -0.0, which would read as a
+        # backward step in the JSON. Nothing stepped is a plain 0.0.
+        return step if step else 0.0
+    except Exception:
+        return None
+
+
 def _diagnostics_snapshot():
     """Build the /api/diagnostics body. Pure reads; never raises."""
+    # Both clocks read once, here: `now`, uptime_s and clock_step_s are then
+    # one instant, so (now - started_at) - uptime_s cross-checks the step to
+    # within uptime_s's whole-second resolution (it is truncated).
     now = time.time()
+    mono = time.monotonic()
     png = CACHE.get('muf_image_png')
     svg = CACHE.get('muf_image')
     ewma = _muf_render_ewma
@@ -1999,7 +2031,11 @@ def _diagnostics_snapshot():
         'fetch': fetch,
         'boot': {
             'started_at': _BOOT_EPOCH,
-            'uptime_s': int(max(0.0, time.monotonic() - _BOOT_MONOTONIC)),
+            'uptime_s': int(max(0.0, mono - _BOOT_MONOTONIC)),
+            # Wall-clock step since the server started (negative = stepped
+            # back), 0.1 s resolution; null if the clocks could not be read.
+            # The only record of an NTP step taken before the client started.
+            'clock_step_s': _clock_step_s(now, mono),
             'disk_warm': _BOOT_DISK_WARM,
             'restored': list(_DISK_RESTORED),
             # Seconds from process start to the first fetch that produced

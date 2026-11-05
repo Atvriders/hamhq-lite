@@ -7,11 +7,16 @@ Three defects are pinned here:
      surfaces of all five and the render thread re-decoded every JPEG/PNG it
      already held. It also never remembered a decode FAILURE, so an
      undecodable payload cost three SDL probes on every single redraw.
+     Since 1.0.12 that cache lives in _ImageStore, which hands each payload
+     to _ImagePrep to be decoded and fitted to its panel (on a worker thread
+     on the Pi). These tests run the prep inline (threaded=False) and count
+     _decode_image calls, so every decode is seen, deterministically.
 
 1.5  _load_image handed SVG straight to SDL_image. nanosvg "succeeds" on the
      365 KB KC2G MUF vector, producing a 1526x905 / 5.5 MB greyscale surface
      in 104-193 ms on x86 — 3.1-5.2 s of synchronous render-loop stall on
-     ARMv6, and ~11 MB of transient on a 512 MB box.
+     ARMv6, and ~11 MB of transient on a 512 MB box. The guard now lives in
+     _decode_image, _load_image's 1.0.12 successor.
 
 EXTRA pygame.transform.smoothscale raises ValueError on 8bpp AND 16bpp
      surfaces. 10-monitor.conf ships DefaultDepth 16 and /api/real-drap (the
@@ -54,7 +59,9 @@ def _png(size=(8, 8), color=(200, 30, 30)):
 
 
 class _Data:
-    """Current HamClockData read surface: per-key stamps present."""
+    """HamClockData's read surface with per-key fetch stamps. It has no
+    image_changed_at, so _image_stamp resolves through image_fetched_at:
+    the stamp these tests move."""
 
     def __init__(self, images=None, stamps=None, refresh=100.0):
         self.images = images if images is not None else {}
@@ -69,6 +76,37 @@ class _LegacyData:
     def __init__(self, images=None, refresh=100.0):
         self.images = images if images is not None else {}
         self.last_image_refresh = refresh
+
+
+# {key: (policy, (w, h))}, the shape _image_boxes gives the render loop: one
+# key per fit policy.
+BOXES = {'muf-map': ('width', (200, 200)), 'enlil': ('contain', (100, 80))}
+
+
+def _inline_store():
+    return hp._ImageStore(hp._ImagePrep(threaded=False))
+
+
+def _frame(store, d, boxes=BOXES):
+    """One frame's image work, as image_store.update does it once its change
+    gate opens: queue every payload that differs from what is ready or
+    already asked for (the inline prep decodes it on the spot), then take
+    in the results."""
+    store.sync(d, boxes)
+    store.collect(d)
+
+
+def _spy_decode(monkeypatch):
+    """Record every _decode_image call (each is up to three SDL probes) and
+    the bytes it was handed, still decoding for real."""
+    calls = []
+    real = hp._decode_image
+
+    def spy(data_bytes):
+        calls.append(data_bytes)
+        return real(data_bytes)
+    monkeypatch.setattr(hp, '_decode_image', spy)
+    return calls
 
 
 # --- 1.2: per-key stamp ----------------------------------------------------
@@ -97,93 +135,107 @@ def test_image_stamp_tolerates_non_dict_attribute():
 
 def test_other_keys_are_not_redecoded_when_one_image_arrives(display, monkeypatch):
     """The regression: bumping muf-map's stamp must not re-decode enlil."""
-    png = _png()
-    d = _Data(images={'muf-map': png, 'enlil': png},
+    muf, enlil = _png(color=(200, 30, 30)), _png(color=(30, 30, 200))
+    d = _Data(images={'muf-map': muf, 'enlil': enlil},
               stamps={'muf-map': 10.0, 'enlil': 10.0})
-    cache, cache_ts = {}, {}
-    calls = []
-    real = hp._load_image
-    monkeypatch.setattr(hp, '_load_image',
-                        lambda b: (calls.append(1), real(b))[1])
+    store = _inline_store()
+    calls = _spy_decode(monkeypatch)
 
-    assert hp._get_cached_image(d, 'muf-map', cache, cache_ts) is not None
-    assert hp._get_cached_image(d, 'enlil', cache, cache_ts) is not None
+    _frame(store, d)
+    assert store.surface(d, 'muf-map') is not None
+    assert store.surface(d, 'enlil') is not None
     assert len(calls) == 2
 
-    # muf-map refetched; enlil untouched.
+    # muf-map refetched; enlil untouched. The global tick moves too, as
+    # refresh_images moves it.
     d.image_fetched_at['muf-map'] = 20.0
-    hp._get_cached_image(d, 'muf-map', cache, cache_ts)
-    hp._get_cached_image(d, 'enlil', cache, cache_ts)
+    d.last_image_refresh = 20.0
+    _frame(store, d)
+    assert store.surface(d, 'muf-map') is not None
+    assert store.surface(d, 'enlil') is not None
     assert len(calls) == 3, (
         'enlil was re-decoded because the cache is still keyed on the global '
         'last_image_refresh instead of the per-key fetch stamp')
+    assert calls[2] == muf, 'the one new decode must be the refetched map'
 
 
 def test_repeat_calls_at_the_same_stamp_decode_once(display, monkeypatch):
     d = _Data(images={'enlil': _png()}, stamps={'enlil': 10.0})
-    cache, cache_ts = {}, {}
-    calls = []
-    real = hp._load_image
-    monkeypatch.setattr(hp, '_load_image',
-                        lambda b: (calls.append(1), real(b))[1])
+    store = _inline_store()
+    calls = _spy_decode(monkeypatch)
     for _ in range(20):
-        assert hp._get_cached_image(d, 'enlil', cache, cache_ts) is not None
+        _frame(store, d)
+        assert store.surface(d, 'enlil') is not None
     assert len(calls) == 1
 
 
 def test_legacy_data_without_stamps_still_decodes(display):
     """tests/test_themes.py's _StubData shape must keep working."""
     d = _LegacyData(images={'enlil': _png()}, refresh=5.0)
-    cache, cache_ts = {}, {}
-    assert hp._get_cached_image(d, 'enlil', cache, cache_ts) is not None
-    assert cache_ts['enlil'] == 5.0
+    store = _inline_store()
+    _frame(store, d)
+    assert store.surface(d, 'enlil') is not None
+    assert store.stamp_of('enlil') == 5.0
 
 
 # --- 1.2: decode failure is memoized --------------------------------------
 
 def test_undecodable_payload_is_probed_once_per_refresh(display, monkeypatch):
     d = _Data(images={'enlil': b'not an image at all'}, stamps={'enlil': 10.0})
-    cache, cache_ts = {}, {}
-    calls = []
-    real = hp._load_image
-    monkeypatch.setattr(hp, '_load_image',
-                        lambda b: (calls.append(1), real(b))[1])
+    store = _inline_store()
+    calls = _spy_decode(monkeypatch)
     for _ in range(30):
-        assert hp._get_cached_image(d, 'enlil', cache, cache_ts) is None
+        _frame(store, d)
+        assert store.surface(d, 'enlil') is None
     assert len(calls) == 1, (
-        '_load_image ran %d times for one bad payload — each call is up to '
-        'three SDL probes on the render thread' % len(calls))
+        '_decode_image ran %d times for one bad payload — each call is up to '
+        'three SDL probes' % len(calls))
+
+    # The module-level memo stops it, not just the store's own record of
+    # what it asked for: a store that never asked skips this payload too.
+    fresh = _inline_store()
+    for _ in range(5):
+        _frame(fresh, d)
+        assert fresh.surface(d, 'enlil') is None
+    assert len(calls) == 1
 
     # A new fetch stamp means a new payload: probe again exactly once.
     d.image_fetched_at['enlil'] = 20.0
     for _ in range(10):
-        hp._get_cached_image(d, 'enlil', cache, cache_ts)
+        _frame(store, d)
     assert len(calls) == 2
 
 
 def test_failed_decode_keeps_serving_the_last_good_surface(display):
     good = _png(color=(10, 220, 10))
     d = _Data(images={'enlil': good}, stamps={'enlil': 10.0})
-    cache, cache_ts = {}, {}
-    first = hp._get_cached_image(d, 'enlil', cache, cache_ts)
+    store = _inline_store()
+    _frame(store, d)
+    first = store.surface(d, 'enlil')
     assert first is not None
 
     d.images['enlil'] = b'garbage'
     d.image_fetched_at['enlil'] = 20.0
     for _ in range(5):
-        assert hp._get_cached_image(d, 'enlil', cache, cache_ts) is first, (
+        _frame(store, d)
+        assert store.surface(d, 'enlil') is first, (
             'a bad refresh must not drop the image already on screen')
+    # ...while the memo still says this payload is unreadable, which is
+    # what the status line reports over that picture.
+    assert hp._decode_failed_ts.get('enlil') == 20.0
 
 
 def test_recovery_after_a_failed_decode_clears_the_memo(display):
     d = _Data(images={'enlil': b'garbage'}, stamps={'enlil': 10.0})
-    cache, cache_ts = {}, {}
-    assert hp._get_cached_image(d, 'enlil', cache, cache_ts) is None
+    store = _inline_store()
+    _frame(store, d)
+    assert store.surface(d, 'enlil') is None
     assert hp._decode_failed_ts.get('enlil') == 10.0
 
     d.images['enlil'] = _png()
     d.image_fetched_at['enlil'] = 20.0
-    assert hp._get_cached_image(d, 'enlil', cache, cache_ts) is not None
+    _frame(store, d)
+    assert store.surface(d, 'enlil') is not None
     assert 'enlil' not in hp._decode_failed_ts
 
 
@@ -192,12 +244,15 @@ def test_decode_failure_memo_is_bounded_by_endpoint_count(display):
     keys = ['solar-image', 'muf-map', 'enlil', 'drap', 'real-drap']
     d = _Data(images={k: b'garbage' for k in keys},
               stamps={k: 1.0 for k in keys})
-    cache, cache_ts = {}, {}
+    boxes = {k: ('contain', (100, 80)) for k in keys}
+    store = _inline_store()
     for tick in range(1, 40):
         for k in keys:
             d.image_fetched_at[k] = float(tick)
-            hp._get_cached_image(d, k, cache, cache_ts)
+            _frame(store, d, boxes)
     assert len(hp._decode_failed_ts) == len(keys)
+    assert set(hp._decode_failed_ts.values()) == {39.0}, (
+        'every refetch must have been decoded and its failure memoized')
 
 
 # --- 1.5: SVG never reaches the decoder ------------------------------------
@@ -219,44 +274,53 @@ SVG_BARE = b'<svg xmlns="http://www.w3.org/2000/svg" width="1526" ' \
     b'\n\r\t   ' + SVG_DECL,          # leading whitespace
     b'   ' + SVG_BARE,
 ])
-def test_load_image_refuses_svg(display, payload):
-    assert hp._load_image(payload) is None, (
+def test_decode_image_refuses_svg(display, payload):
+    assert hp._decode_image(payload) is None, (
         'SDL_image/nanosvg will happily decode this into a multi-megabyte '
         'greyscale surface and stall the render loop for seconds on ARMv6')
 
 
-def test_load_image_refuses_svg_without_touching_sdl(display, monkeypatch):
+def test_decode_image_refuses_svg_without_touching_sdl(display, monkeypatch):
     """The guard must short-circuit BEFORE the decoder, not rely on it
-    failing — nanosvg does not fail, that is the whole problem."""
+    failing — nanosvg does not fail, that is the whole problem.
+
+    The stub records rather than relying on its raise: _decode_image catches
+    every exception from its decode attempts, so a raise alone would be
+    swallowed and the SVG would still come back None."""
+    reached = []
+
     def boom(*a, **kw):
+        reached.append(a)
         raise AssertionError('SVG payload reached the SDL decoder')
     monkeypatch.setattr(pygame.image, 'load_extended', boom)
     monkeypatch.setattr(pygame.image, 'load', boom)
-    assert hp._load_image(SVG_DECL) is None
+    assert hp._decode_image(SVG_DECL) is None
+    # The render loop's prep decodes through _prepare_image: same guard.
+    assert hp._prepare_image(SVG_DECL, 'width', (236, 102)) is None
+    assert reached == [], 'SVG payload reached the SDL decoder'
 
 
-def test_load_image_still_decodes_png(display):
-    assert hp._load_image(_png()) is not None
+def test_decode_image_still_decodes_png(display):
+    assert hp._decode_image(_png()) is not None
 
 
-def test_load_image_returns_none_for_empty_and_garbage(display):
-    assert hp._load_image(b'') is None
-    assert hp._load_image(None) is None
-    assert hp._load_image(b'\x00\x01\x02\x03') is None
+def test_decode_image_returns_none_for_empty_and_garbage(display):
+    assert hp._decode_image(b'') is None
+    assert hp._decode_image(None) is None
+    assert hp._decode_image(b'\x00\x01\x02\x03') is None
 
 
 def test_svg_payload_is_memoized_as_a_decode_failure(display, monkeypatch):
     """The SVG refusal must go through the same once-per-refresh memo, or the
     MUF tab re-slices 256 bytes on every redraw for nothing."""
     d = _Data(images={'muf-map': SVG_DECL}, stamps={'muf-map': 10.0})
-    cache, cache_ts = {}, {}
-    calls = []
-    real = hp._load_image
-    monkeypatch.setattr(hp, '_load_image',
-                        lambda b: (calls.append(1), real(b))[1])
+    store = _inline_store()
+    calls = _spy_decode(monkeypatch)
     for _ in range(15):
-        assert hp._get_cached_image(d, 'muf-map', cache, cache_ts) is None
+        _frame(store, d)
+        assert store.surface(d, 'muf-map') is None
     assert len(calls) == 1
+    assert hp._decode_failed_ts.get('muf-map') == 10.0
 
 
 # --- smoothscale depth safety ---------------------------------------------

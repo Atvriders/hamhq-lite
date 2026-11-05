@@ -86,9 +86,17 @@ class HamClockData:
         self.health_at = 0
         # Per-image refresh timestamps (epoch seconds). Maps image_key
         # ('solar-image' | 'muf-map' | 'enlil' | 'drap' | 'real-drap')
-        # to the epoch-second when that key's bytes last refreshed.
-        # Used by the pygame client's _scaled_cache to invalidate per-image.
+        # to the epoch-second of that key's last SUCCESSFUL fetch — moved on
+        # every one, whether or not the bytes differ. Ages are read from it.
         self.image_fetched_at = {}
+        # When each key's bytes last CHANGED: stamped on a fetch only when it
+        # brought bytes different from the ones held (a first arrival counts,
+        # and so does a payload arriving after mark_image_undecodable dropped
+        # the last one). Every image is re-polled every 900 s whether or not
+        # upstream has published anything; the Nov 2026 report caught two of
+        # five refetches byte-identical, and the client decoded and scaled
+        # each one again. The pygame client keys its decoded surfaces on this.
+        self.image_changed_at = {}
         # Tier 1.4 retry scheduling, both keyed by image_key.
         #   image_next_due[key]    epoch second at/after which key may be
         #                          attempted again (missing => due now)
@@ -105,6 +113,32 @@ class HamClockData:
         self._image_interval = 900
         # Errors (most recent error per key, None if last fetch succeeded)
         self.errors = {}
+        # 1.0.12: (bytes, when) of the payload mark_image_undecodable last
+        # dropped, per key. A refetch that brings exactly those bytes again
+        # within one slow image interval is a failed attempt (see
+        # refresh_images): without this, an upstream that keeps serving one
+        # bad body (an HTML error page cached as an image) was fetched and
+        # handed to the decoder every ~5 s, each success resetting the
+        # backoff it should have been climbing. After the interval the same
+        # bytes are tried once more, so a failure that was not the bytes'
+        # fault (memory, say) clears itself on the first attempt after 15
+        # minutes (within 16: the backoff's ceiling is 60 s). The interval is
+        # measured on time.time(), the clock image_next_due runs on: a
+        # backward step already holds every feed until the wall clock
+        # catches up, and this window adds at most its own 15 minutes.
+        self._undecodable = {}
+        # 1.0.12: per key, True when its latest attempt got no payload at all
+        # (an HTTP error, a timeout, nothing listening) and False when it got
+        # bytes back, readable or not. Published by refresh_images with the
+        # bytes. The pygame client keeps a dropped payload's last good
+        # picture up, labelled 'image data not readable', only while that
+        # payload is still the latest news for the key: once the requests
+        # themselves fail, the picture comes down, as it did in 1.0.11 (the
+        # SDO and MUF panels report the outage; the propagation panel leaves
+        # that tab out of its rotation until the feed is back). (A feed that
+        # fails without sending a bad payload first keeps its bytes here,
+        # and so its picture, which the client labels with its age.)
+        self.image_fetch_failed = {}
         # Tier 2c perf: ETags by path so we can replay If-None-Match on the
         # next poll. ~80% of /api/{solar,bands,dxspots} polls land on
         # unchanged data; a 304 short-circuits the read+json.loads here.
@@ -163,18 +197,35 @@ class HamClockData:
             self.errors[path] = '{}: {}'.format(type(e).__name__, e)
             return None
 
-    def mark_image_undecodable(self, key, retry_in=None):
+    def _bytes_stamp(self, key):
+        """When key's bytes last changed: image_changed_at, falling back to
+        image_fetched_at and then the global refresh tick — the same rule as
+        the pygame client's _image_stamp."""
+        stamp = self.image_changed_at.get(key)
+        if stamp is None:
+            stamp = self.image_fetched_at.get(key, self.last_image_refresh)
+        return stamp
+
+    def mark_image_undecodable(self, key, retry_in=None, stamp=None):
         """Report that key's cached bytes could not be decoded.
 
         A 200 carrying a payload this client cannot render is a failed fetch in
         every way that matters, but _fetch_binary cannot see that — only the
         decoder can. Without this the key stays "satisfied" until the slow
         cycle comes round again. Schedules a retry on the normal backoff.
+
+        `stamp` names the payload that failed (the client's _image_stamp for
+        it). When given and the key's bytes have changed since, the report is
+        stale — a newer payload already replaced the bad one — and nothing is
+        dropped: the 1.0.12 client decodes on a worker thread, so a verdict
+        can reach here after newer bytes have landed.
         """
         try:
             if key not in self._IMAGE_ENDPOINTS:
                 return
             with self._lock:
+                if stamp is not None and self._bytes_stamp(key) != stamp:
+                    return
                 streak = self.image_fail_streak.get(key, 0) + 1
                 self.image_fail_streak[key] = streak
                 if retry_in is None:
@@ -184,8 +235,10 @@ class HamClockData:
                 # Drop the bad payload so a stale-but-good surface is not
                 # rebuilt from it, and so "have we got bytes" stays honest.
                 imgs = dict(self.images)
-                imgs.pop(key, None)
+                bad = imgs.pop(key, None)
                 self.images = imgs
+                if bad is not None:
+                    self._undecodable[key] = (bad, time.time())
         except Exception:
             pass
 
@@ -273,38 +326,80 @@ class HamClockData:
             keys = self._IMAGE_ENDPOINTS
         results = {}
         fetched = {}
+        no_payload = {}
         try:
             for key in keys:
                 path = self._IMAGE_ENDPOINTS.get(key)
                 if path is None:
                     continue
                 ok = False
+                got = False
                 try:
                     data = self._fetch_binary(path)
-                    ok = data is not None
+                    got = data is not None
+                    ok = got
+                    bad = self._undecodable.get(key) if ok else None
+                    if (bad is not None and bad[0] == data
+                            and time.time() - bad[1] < self._image_interval):
+                        # The very payload the client could not decode, back
+                        # again: a failed attempt, not a success. Unpublished
+                        # (the client keeps its last good picture) and the
+                        # streak climbs the backoff to its 60 s ceiling,
+                        # where it used to restart at 5 s on every refetch.
+                        ok = False
+                        self.errors[path] = 'undecodable payload, unchanged'
                     results[key] = ok
                     if ok:
                         fetched[key] = data
+                        self._undecodable.pop(key, None)
                 finally:
+                    no_payload[key] = not got
                     self._reschedule_image(key, ok, time.time())
         finally:
             # Also a `finally` so bytes already in hand are published even if
             # a later key blows up — those keys are rescheduled 900 s out and
             # dropping their payload here would recreate the blank-panel bug.
-            if fetched:
-                # Read the clock after the fetches, not before: image ages
-                # should reflect when the bytes landed.
-                now = time.time()
+            if fetched or no_payload:
                 with self._lock:
-                    new_images = dict(self.images)
-                    new_images.update(fetched)
-                    self.images = new_images
-                    new_ts = dict(self.image_fetched_at)
-                    for key in fetched:
-                        new_ts[key] = now
-                    self.image_fetched_at = new_ts
-                    self.last_image_refresh = now
+                    if fetched:
+                        self._publish_images(fetched)
+                    # After the bytes, never before them: a key whose new
+                    # bytes have not been published yet must not already read
+                    # "got a payload", or a panel reporting an outage that
+                    # followed a dropped payload would put that payload's last
+                    # good picture back up, labelled 'not readable', for as
+                    # long as the later keys take to fetch.
+                    failed = dict(self.image_fetch_failed)
+                    failed.update(no_payload)
+                    self.image_fetch_failed = failed
         return results
+
+    def _publish_images(self, fetched):
+        """Swap in `fetched` ({key: bytes}) and stamp it. Caller holds _lock."""
+        # Read the clock after the fetches, not before: image ages should
+        # reflect when the bytes landed.
+        now = time.time()
+        old_images = self.images
+        new_images = dict(old_images)
+        new_images.update(fetched)
+        new_ts = dict(self.image_fetched_at)
+        new_changed = dict(self.image_changed_at)
+        for key in fetched:
+            new_ts[key] = now
+            # A byte compare: ~0.1 ms for a 170 KB map on the Pi, against a
+            # decode of hundreds of ms it avoids.
+            if old_images.get(key) != fetched[key]:
+                new_changed[key] = now
+        # Bytes before stamps. The pygame client keys its prepared surfaces on
+        # the stamp, so a lock-free reader that caught a new stamp beside OLD
+        # bytes would file the old picture under the new stamp and keep it;
+        # new bytes beside an old stamp only delay the picture until the
+        # stamps land. (The client also takes lock() for the read; this is
+        # the belt to that brace.)
+        self.images = new_images
+        self.image_fetched_at = new_ts
+        self.image_changed_at = new_changed
+        self.last_image_refresh = now
 
     def start_background(self, data_interval=60, image_interval=900):
         """Start a daemon thread that refreshes data/images on their intervals."""

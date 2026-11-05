@@ -104,15 +104,22 @@ def test_image_surfaces_are_hoisted_before_their_try():
     """The cadence line reads sdo_surf/surf OUTSIDE the panel's try, so a
     NameError there escapes into the render loop's consecutive_errors
     counter instead of the panel's own except."""
+    import re
     src = inspect.getsource(hp._run_render_loop)
     for name in ('sdo_surf', 'surf'):
-        init = src.find('%s = None' % name)
-        assign = src.find('%s = _get_cached_image' % name)
-        assert init != -1, '%s is not pre-initialised to None' % name
-        assert assign != -1
-        assert init < assign, \
+        # \b: 'surf' must not match inside 'sdo_surf' or 'muf_surf'.
+        m = re.search(r'\b%s = image_store\.surface\(' % name, src)
+        assert m is not None, \
+            '%s no longer comes from image_store.surface' % name
+        assign = m.start()
+        inits = [x.start() for x in
+                 re.finditer(r'\b%s = None' % name, src[:assign])]
+        assert inits, '%s is not pre-initialised to None' % name
+        assert src.rfind('try:', 0, assign) > inits[-1], \
             '%s is only bound inside the try; the cadence line can NameError' \
             % name
+        assert re.search(r'\b%s is not None' % name, src[assign:]), \
+            'the cadence line no longer reads %s' % name
 
 
 # --- formatting helpers ----------------------------------------------------
@@ -184,7 +191,7 @@ def test_status_is_two_short_lines_not_one_long_one():
 
 
 def test_undecodable_payload_is_reported_even_behind_a_good_surface():
-    """The regression this state exists for: _get_cached_image keeps serving
+    """The regression this state exists for: _ImageStore keeps serving
     the last surface that decoded, so a newly-arrived bad payload leaves a
     perfectly healthy-looking panel. The verdict must come from
     _decode_failed_ts, never from `data.images.get(key) is not None`."""
@@ -469,24 +476,29 @@ def _drive_render_loop(monkeypatch, frames, dt, have_image):
     monkeypatch.setattr(hp, 'time', fake_time)
     monkeypatch.setattr(hp, 'HamClockData', _LoopData)
 
+    pygame.init()
+    pygame.font.init()
+    screen = pygame.display.set_mode((720, 450))
+    # The SDO panel no longer names its image to draw_image (the surface is
+    # already fitted to the panel), so its draws are told apart by where
+    # they land: the panel's inner rect, as the loop computes it.
+    sdo_rect = hp._panel_inner_rect(hp._get_layout(screen.get_size())['sdo'])
+
     calls = {'sdo': 0}
     real_draw = hp.draw_image
 
     def counting(screen, rect, surface, fonts=None, theme=None,
                  image_key=None, fetched_at=None, status=None):
-        if image_key == 'solar-image':
+        if rect == sdo_rect:
             calls['sdo'] += 1
         return real_draw(screen, rect, surface, fonts, theme,
                          image_key, fetched_at, status)
     monkeypatch.setattr(hp, 'draw_image', counting)
 
-    if have_image:
-        img = pygame.Surface((64, 64))
-        monkeypatch.setattr(hp, '_get_cached_image',
-                            lambda data, key, c, cts: img)
-    else:
-        monkeypatch.setattr(hp, '_get_cached_image',
-                            lambda data, key, c, cts: None)
+    # Every image panel blits what the loop's _ImageStore serves.
+    img = pygame.Surface((64, 64)) if have_image else None
+    monkeypatch.setattr(hp._ImageStore, 'surface',
+                        lambda self, data, key: img)
 
     def gen():
         for _ in range(frames):
@@ -494,15 +506,16 @@ def _drive_render_loop(monkeypatch, frames, dt, have_image):
             yield []
         yield [pygame.event.Event(pygame.QUIT)]
 
-    pygame.init()
-    pygame.font.init()
-    screen = pygame.display.set_mode((720, 450))
     try:
         hp._run_render_loop(screen, hp._make_fonts(), dict(hp.THEMES['kstate']),
                             {}, injected_iter=gen())
     finally:
         pygame.init()
         pygame.font.init()
+    # The first paint redraws every panel. Seeing none at all means the
+    # counter has lost the panel, and a count of 0 would pass the slow-cadence
+    # check for nothing.
+    assert calls['sdo'] >= 1, 'no SDO panel draw was seen, not even the first'
     return calls['sdo']
 
 

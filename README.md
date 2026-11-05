@@ -119,7 +119,7 @@ The dashboard is a 3-column kiosk layout designed for 1440×900 monitors but sca
 
 | Panel | Data | Updates |
 |-------|------|---------|
-| **MUF MAP** | KC2G real-time global Maximum Usable Frequency map with terminator and propagation contours, labelled with its age once it is over an hour old | Every 15 minutes |
+| **MUF MAP** | KC2G real-time global Maximum Usable Frequency map with terminator and propagation contours, labelled with its age once it is over an hour old. With no map, the line under the numbers says why ("map: feed down") | Every 15 minutes |
 
 ### Right column
 
@@ -127,7 +127,21 @@ The dashboard is a 3-column kiosk layout designed for 1440×900 monitors but sca
 |-------|------|---------|
 | **DX SPOTS** | The latest HF DX spots from HamQTH — as many as the panel holds, 8 at 1440x900 — with frequency, band badge, DX callsign, spotter, and UTC time (HHMM) | Every 2 minutes |
 | **BAND ACTIVITY** | HF-only horizontal bar chart of spot counts per band (160m–10m), auto-sized to fit all 10 HF bands | Every 2 minutes |
-| **PROPAGATION (tabbed)** | Click **DRAP** / **AURORA** / **ENLIL** to switch between three space-weather images: NOAA D-Region Absorption global map (default), Northern-Hemisphere Aurora forecast, and WSA-Enlil solar wind animation | Every 15 minutes |
+| **PROPAGATION (tabbed)** | Click **DRAP** / **AURORA** / **ENLIL** to switch between three space-weather images: NOAA D-Region Absorption global map (default), Northern-Hemisphere Aurora forecast, and WSA-Enlil solar wind animation. The pygame dashboard moves on to the next tab every minute by itself | Every 15 minutes |
+
+In the pygame dashboard, every image is decoded and scaled to its panel on a
+background thread, so a new picture never holds up the clock. Until it is
+ready, the panel keeps showing the previous one. If a refresh brings back
+exactly the same image, it isn't decoded again. If a feed starts sending
+something that isn't an image, the panel keeps its last good picture, labelled
+"image data not readable" (with the picture's age once it is over an hour old),
+and retries less and less often until the feed recovers. If the feed then stops
+answering altogether, the picture comes down, as it did before: the SDO panel
+says the feed is down, the MUF map's panel says so in the line under its
+numbers, and the propagation panel leaves that tab out of its rotation until
+the feed is back (click the tab to see why). (A feed that stops answering
+without sending bad data first keeps its last picture up, labelled with its
+age once it is over an hour old.)
 
 ### Header & footer
 
@@ -250,13 +264,18 @@ press, one confirm, one report.
 - **A random report ID** — a UUID made up on your Pi, stored in your settings
   file. It is not your callsign, MAC address, or serial number.
 - **Hardware** — Pi model, CPU, core count, total RAM.
-- **System** — OS, kernel, Python version, how long the Pi has been up.
+- **System** — OS, kernel, Python version, how long the Pi has been up, and
+  whether its clock is being kept in sync: when systemd-timesyncd (Raspberry Pi
+  OS's time service) last corrected it, and how far the clock has jumped while
+  the dashboard was running. A Pi that keeps time with chrony or ntpd instead
+  reports its sync status as unknown.
 - **Display** — the SDL driver, colour depth, resolution, fullscreen or not.
   (This is the big unknown: the shipped X11 config asks for 16-bit colour, and
   parts of pygame refuse to work at that depth.)
 - **Versions** — pygame, SDL, cairosvg, and whether `cpulimit` is installed.
 - **Speed** — frame render times (median/90th/99th percentile over the last
-  60 seconds) and time from boot to first paint.
+  60 seconds), the slowest recent frames, time from boot to first paint, and
+  how long images took to prepare in the background.
 - **This Pi's own `/api/diagnostics`** — the local server's feed and cache
   health, including how long the MUF map actually takes to rasterize.
 - **A screenshot** of the dashboard, as a PNG.
@@ -287,8 +306,10 @@ Reports land in a log file and a screenshot folder on that server. Be aware
 that the **summary list is publicly readable** at
 `https://hamclock-reborn.org/api/telemetry/reports` — that listing shows the
 hardware, display, versions, and timing metadata plus the random report ID.
-**Screenshots are not in it**, and neither is your server diagnostics blob or
-your IP address (which is only ever stored hashed and truncated).
+**Screenshots are not in it**, and neither is your IP address (which is only
+ever stored hashed and truncated). Neither is your server diagnostics blob,
+apart from two numbers: how long the local server has been running, and how far
+the Pi's clock has been stepped since it started.
 
 ### How to never use this
 
