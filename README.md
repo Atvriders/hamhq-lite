@@ -1,6 +1,6 @@
 # HamHQ Lite — Ham Radio Dashboard for Raspberry Pi 1
 
-A lightweight ham radio dashboard that runs on the oldest Raspberry Pi. The Pi boots directly into the dashboard on its own screen — no desktop, no login, just the dashboard, fullscreen. Shows solar conditions, HF band conditions, and DX cluster spots. It is the small sister of [HamHQ](https://github.com/Atvriders/hamclock-reborn), which runs at [hamHQ.app](https://hamhq.app/), designed to run on hardware with just 512MB RAM and a 700MHz processor.
+A lightweight ham radio dashboard that runs on the oldest Raspberry Pi. The Pi boots directly into the dashboard on its own screen — no desktop, no login, just the dashboard, fullscreen. Shows solar conditions, HF band conditions, and DX cluster spots. It is the small sister of [HamHQ](https://github.com/Atvriders/hamhq), which runs at [hamHQ.app](https://hamhq.app/), designed to run on hardware with just 512MB RAM and a 700MHz processor.
 
 **No build tools. No npm. No Node.js. Just Python 3 and a display.**
 
@@ -579,4 +579,4 @@ via `sudo hamclock-setup --callsign W1ABC --timezone America/Chicago --theme kst
 
 ---
 
-*Part of [HamHQ](https://github.com/Atvriders/hamclock-reborn) — the full version for Pi 2 and newer.*
+*Part of [HamHQ](https://github.com/Atvriders/hamhq) — the full version for Pi 2 and newer.*
