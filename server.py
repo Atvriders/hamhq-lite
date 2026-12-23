@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HamClock Lite — Lightweight server for Raspberry Pi 1"""
+"""HamHQ Lite — Lightweight server for Raspberry Pi 1"""
 
 import gzip
 import json
@@ -75,10 +75,14 @@ def _stamp(*keys, at=None):
     at = mono if at is None else at
     value = time.time() - (mono - at)
     for key in keys:
-        _STAMPED_AT[key] = (value, at)
+        # The value before its note. Another thread that asks for the age in
+        # between falls back to the wall clock: right for the new value, hours
+        # off for an old one taken before NTP had set the time.
         CACHE[key] = value
+        _STAMPED_AT[key] = (value, at)
 
-UA = 'HamClockLite/1.0'
+# What other sites see. No project name, like the full version.
+UA = 'ham-dashboard-lite/1.0'
 
 # Phase 2: raised by installer if pre-merge cairosvg benchmark > 20 s
 # (see docs/muf-source.md for the recorded measurement).
@@ -1151,7 +1155,7 @@ def lookup_callsign(call):
 
     # Fallback: hamdb.org (international)
     try:
-        req = Request(f'https://api.hamdb.org/{call}/json/hamclock', headers={'User-Agent': UA})
+        req = Request(f'https://api.hamdb.org/{call}/json/ham-dashboard', headers={'User-Agent': UA})
         with urlopen(req, timeout=8) as resp:
             data = json.loads(resp.read().decode('utf-8'))
         cs = data.get('hamdb', {}).get('callsign', {})
@@ -2432,7 +2436,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    print(f'HamClock Lite starting on port {PORT}...')
+    print(f'HamHQ Lite starting on port {PORT}...')
     # Tier 2.1: restore BEFORE the fetcher thread starts and BEFORE the socket
     # binds. Both orderings matter — after the thread, a boot fetch could
     # publish a fresh image and then be overwritten by the older disk copy;

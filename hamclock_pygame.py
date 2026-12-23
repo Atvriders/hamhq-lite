@@ -1,4 +1,4 @@
-"""Native Pygame client for HamClock Lite.
+"""Native Pygame client for HamHQ Lite.
 
 Replaces the browser on a Raspberry Pi 1 Model B, fetching data from
 the same /api/* endpoints as the web UI but rendering directly with
@@ -760,7 +760,7 @@ def setup_screen(screen, fonts, theme, initial=None, allow_cancel=False,
         screen.fill(theme["bg"])
         pygame.draw.rect(screen, theme["card"],
                          pygame.Rect(px, py, panel_w, panel_h))
-        heading = "HAMCLOCK SETTINGS" if initial is not None else "HAMCLOCK SETUP"
+        heading = "HamHQ SETTINGS" if initial is not None else "HamHQ SETUP"
         title = title_font.render(heading, True, theme["fg"])
         screen.blit(title, (sw // 2 - title.get_width() // 2, py + 10))
 
@@ -1725,7 +1725,7 @@ def _blit_text(screen, font, text, color, x, y, cache=True):
                     # text colour EVERYWHERE — the glyph shape lives entirely
                     # in the alpha channel. Surface.convert() drops that
                     # channel, so every AA'd string painted as a solid filled
-                    # rectangle: the 'HAMCLOCK LITE' banner and all five MUF
+                    # rectangle: the 'HamHQ Lite' banner and all five MUF
                     # STATUS values were unreadable blocks on the real display
                     # as well as headless. Keep the alpha for those.
                     if surf.get_flags() & pygame.SRCALPHA:
@@ -2005,7 +2005,7 @@ def draw_header(screen, rect, callsign, fonts, theme, data=None):
     # 155 px at 720x450.
     f = fonts['title']
     ty = rect.y + max(0, (rect.h - f.get_height()) // 2)
-    _blit_fit(screen, f, 'HAMCLOCK LITE', theme['accent'],
+    _blit_fit(screen, f, 'HamHQ Lite', theme['accent'],
               title_x, ty, call_x - title_x - 4)
     if callsign:
         _blit_fit(screen, f, str(callsign), theme['bright'],
@@ -3576,13 +3576,13 @@ def _compute_dirty_rects(state, panel_rects, active_tab,
 # Stdlib only (urllib/json/base64/uuid): the Pi must not grow a pip dependency
 # for this.
 
-TELEMETRY_URL = 'https://hamclock-reborn.org/api/telemetry'
+TELEMETRY_URL = 'https://hamhq.app/api/telemetry'
 TELEMETRY_SCHEMA = 1
 # One attempt, 15 s. Long enough for a slow rural uplink to finish a ~130 KB
 # POST, short enough that the operator gets an answer while still looking at
 # the screen.
 TELEMETRY_TIMEOUT_S = 15.0
-TELEMETRY_UA = 'hamclock-pi1-report/1 (+https://hamclock-reborn.org)'
+TELEMETRY_UA = 'hamhq-lite-report/1 (+https://hamhq.app)'
 
 # How long the render loop waits before it takes the button back.
 #
@@ -4576,7 +4576,7 @@ def _report_confirm_lines(payload, callsign=''):
         size_s = None
 
     L = []
-    L.append(('Send a one-off diagnostics report to the HamClock project?',
+    L.append(('Send a one-off diagnostics report to the HamHQ project?',
               'fg'))
     L.append(('Destination:  ' + TELEMETRY_URL, 'accent'))
     L.append(('', 'fg'))
@@ -5055,7 +5055,7 @@ def _update_confirm_lines(status):
     inst = st.get('installed') or '(unknown)'
     avail = st.get('available') or '(unknown)'
     L = []
-    L.append(('Install HamClock Lite %s on this Pi?' % avail, 'fg'))
+    L.append(('Install HamHQ Lite %s on this Pi?' % avail, 'fg'))
     L.append(('', 'fg'))
     L.append(('  Installed now   %s' % inst, 'label'))
     L.append(('  Would install   %s' % avail, 'accent'))
@@ -5065,7 +5065,7 @@ def _update_confirm_lines(status):
               'label'))
     L.append(('     the published SHA-256 before running any part of it', 'label'))
     L.append(('  2. back up the current install, then replace it', 'label'))
-    L.append(('  3. restart the HamClock services — THIS DISPLAY WILL GO',
+    L.append(('  3. restart the HamHQ services — THIS DISPLAY WILL GO',
               'label'))
     L.append(('     BLANK for a minute or two and come back on its own', 'label'))
     L.append(('  4. REBOOT ITSELF if the boot configuration changed', 'fair'))
@@ -5392,7 +5392,7 @@ def main(argv=None):
         _mode_pref = None
 
     screen = _init_display(requested_mode=_mode_pref)
-    pygame.display.set_caption('HamClock Lite')
+    pygame.display.set_caption('HamHQ Lite')
     try:
         pygame.mouse.set_visible(True)
     except Exception:

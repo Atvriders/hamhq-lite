@@ -1,5 +1,5 @@
 [Unit]
-Description=HamClock Lite daily update check
+Description=HamHQ Lite daily update check
 Documentation=file:///opt/hamclock-lite/docs/versioning.md
 
 [Timer]

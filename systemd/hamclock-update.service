@@ -1,5 +1,5 @@
 [Unit]
-Description=HamClock Lite update apply
+Description=HamHQ Lite update apply
 After=network-online.target time-sync.target
 Wants=network-online.target
 

@@ -1,6 +1,6 @@
 """Antialiased glyphs must keep their alpha channel through the glyph cache.
 
-Found while eyeballing the Tier 1.1 geometry work: 'HAMCLOCK LITE' in the
+Found while eyeballing the Tier 1.1 geometry work: 'HamHQ Lite' in the
 header and all five MUF STATUS values rendered as solid filled rectangles,
 not text.
 
@@ -105,11 +105,11 @@ def test_cached_glyph_paints_the_same_as_the_first_blit(display):
     first = pygame.Surface((200, 30))
     first.fill(theme['card'])
     hp._glyph_cache.clear()
-    hp._blit_text(first, fonts['title'], 'HAMCLOCK LITE', theme['accent'], 2, 2)
+    hp._blit_text(first, fonts['title'], 'HamHQ Lite', theme['accent'], 2, 2)
 
     second = pygame.Surface((200, 30))
     second.fill(theme['card'])
-    hp._blit_text(second, fonts['title'], 'HAMCLOCK LITE', theme['accent'], 2, 2)
+    hp._blit_text(second, fonts['title'], 'HamHQ Lite', theme['accent'], 2, 2)
 
     assert (pygame.image.tostring(first, 'RGB')
             == pygame.image.tostring(second, 'RGB')), (

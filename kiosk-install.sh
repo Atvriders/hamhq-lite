@@ -1,5 +1,5 @@
 #!/bin/bash
-# HamClock Pi1 — Kiosk Mode Installer
+# HamHQ Lite — Kiosk Mode Installer
 # Displays the dashboard fullscreen on the Pi's own monitor
 
 set -euo pipefail
@@ -29,8 +29,8 @@ fi
 
 echo "Kiosk mode: $KIOSK_MODE"
 
-echo "=== HamClock Pi1 Kiosk Mode Installer ==="
-echo "This will set up your Pi to boot directly into HamClock on its monitor."
+echo "=== HamHQ Lite Kiosk Mode Installer ==="
+echo "This will set up your Pi to boot directly into HamHQ Lite on its monitor."
 echo ""
 
 # Check Python 3
@@ -188,7 +188,7 @@ if [ "$KIOSK_MODE" = "browser" ]; then
     echo "Browser installed: $BROWSER"
 fi
 
-# Install / refresh the HamClock application files.
+# Install / refresh the HamHQ application files.
 #
 # This used to be `if [ ! -f "$INSTALL_DIR/server.py" ]`, which meant a
 # re-run on an existing Pi NEVER refreshed server.py or index.html — upgraders
@@ -205,10 +205,10 @@ FIRST_INSTALL=0
 
 # First-run-only: create the program directory.
 if [ "$FIRST_INSTALL" = "1" ]; then
-    echo "Installing HamClock server and native clients..."
+    echo "Installing the HamHQ Lite server and native clients..."
     sudo mkdir -p "$INSTALL_DIR"
 else
-    echo "Refreshing HamClock server and native clients (existing install detected)..."
+    echo "Refreshing the HamHQ Lite server and native clients (existing install detected)..."
 fi
 sudo mkdir -p "$INSTALL_DIR"
 
@@ -413,7 +413,7 @@ fi
 # (Buster 241, Bullseye 247, Bookworm 252).
 sudo tee /etc/systemd/system/hamclock-lite.service > /dev/null <<EOF
 [Unit]
-Description=HamClock Lite Server
+Description=HamHQ Lite Server
 After=network-online.target
 Wants=network-online.target
 
@@ -454,7 +454,7 @@ fi
 if [ "$KIOSK_MODE" = "browser" ]; then
     sudo tee /opt/hamclock-lite/kiosk.sh > /dev/null <<KIOSKEOF
 #!/bin/bash
-# Wait for HamClock server to be ready (Pi 1 boots slowly — allow 2 min)
+# Wait for HamHQ server to be ready (Pi 1 boots slowly — allow 2 min)
 for i in \$(seq 1 120); do
     if curl -s http://localhost:8080/api/health > /dev/null 2>&1; then
         break
@@ -488,7 +488,7 @@ KIOSKEOF
 elif [ "$KIOSK_MODE" = "tkinter" ]; then
     sudo tee /opt/hamclock-lite/kiosk.sh > /dev/null <<'KIOSKEOF'
 #!/bin/bash
-# Wait for HamClock server to be ready (Pi 1 boots slowly — allow 2 min)
+# Wait for HamHQ server to be ready (Pi 1 boots slowly — allow 2 min)
 for i in $(seq 1 120); do
     if curl -s http://localhost:8080/api/health > /dev/null 2>&1; then
         break
@@ -511,7 +511,7 @@ KIOSKEOF
 elif [ "$KIOSK_MODE" = "pygame" ]; then
     sudo tee /opt/hamclock-lite/kiosk.sh > /dev/null <<'KIOSKEOF'
 #!/bin/bash
-# Wait for HamClock server to be ready (Pi 1 boots slowly — allow 2 min)
+# Wait for HamHQ server to be ready (Pi 1 boots slowly — allow 2 min)
 for i in $(seq 1 120); do
     if curl -s http://localhost:8080/api/health > /dev/null 2>&1; then
         break
@@ -599,7 +599,7 @@ fi
 if [ "$KIOSK_MODE" = "pygame" ]; then
     sudo tee /etc/systemd/system/hamclock-kiosk.service > /dev/null <<EOF
 [Unit]
-Description=HamClock Kiosk Display (Pygame framebuffer)
+Description=HamHQ Lite display (pygame framebuffer)
 After=hamclock-lite.service
 Wants=hamclock-lite.service
 # Never stop retrying — a fast-failing display must not leave the bare console.
@@ -634,7 +634,7 @@ EOF
 else
     sudo tee /etc/systemd/system/hamclock-kiosk.service > /dev/null <<EOF
 [Unit]
-Description=HamClock Kiosk Display
+Description=HamHQ Lite display
 After=hamclock-lite.service
 Wants=hamclock-lite.service
 # Never stop retrying — this also lets X recover once a flaky HDMI/EDID
@@ -737,7 +737,7 @@ fi
 
 echo ""
 echo "=== Kiosk Mode Installed ($KIOSK_MODE) ==="
-echo "HamClock will now display fullscreen on this Pi's monitor."
+echo "HamHQ Lite will now display fullscreen on this Pi's monitor."
 echo "It will auto-start on every boot."
 echo ""
 if [ "$KIOSK_MODE" = "browser" ]; then

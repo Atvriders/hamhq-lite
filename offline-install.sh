@@ -1,9 +1,9 @@
 #!/bin/bash
-# HamClock Pi1 — Full Installer (Kiosk + Server)
+# HamHQ Lite — Full Installer (Kiosk + Server)
 # Self-contained: all files are embedded, no external downloads needed.
 #
 # Usage (online — curl pipe is safe because main() only runs after full download):
-#   curl -sL https://hamclock-reborn.org/downloads/pi1-install.sh | bash
+#   curl -sL https://hamhq.app/downloads/pi1-install.sh | bash
 #
 # Usage (offline — copy to USB):
 #   1. Copy this file to a USB drive
@@ -188,8 +188,8 @@ exec python3 /opt/hamclock-lite/hamclock_pygame.py --setup-cli "$@"
 HSEOF
 sudo chmod 0755 /usr/local/bin/hamclock-setup
 
-echo "=== HamClock Pi1 — Full Installer ==="
-echo "This will install HamClock with kiosk mode (fullscreen on monitor)."
+echo "=== HamHQ Lite — Full Installer ==="
+echo "This will install HamHQ Lite with kiosk mode (fullscreen on monitor)."
 echo "Estimated time: 15-30 minutes on Pi 1"
 echo ""
 
@@ -211,7 +211,7 @@ echo "Writing server.py..."
 sudo mkdir -p "$INSTALL_DIR"
 sudo tee "$INSTALL_DIR/server.py" > /dev/null << 'SERVEREOF'
 #!/usr/bin/env python3
-"""HamClock Lite — Lightweight server for Raspberry Pi 1"""
+"""HamHQ Lite — Lightweight server for Raspberry Pi 1"""
 
 import gzip
 import json
@@ -287,10 +287,14 @@ def _stamp(*keys, at=None):
     at = mono if at is None else at
     value = time.time() - (mono - at)
     for key in keys:
-        _STAMPED_AT[key] = (value, at)
+        # The value before its note. Another thread that asks for the age in
+        # between falls back to the wall clock: right for the new value, hours
+        # off for an old one taken before NTP had set the time.
         CACHE[key] = value
+        _STAMPED_AT[key] = (value, at)
 
-UA = 'HamClockLite/1.0'
+# What other sites see. No project name, like the full version.
+UA = 'ham-dashboard-lite/1.0'
 
 # Phase 2: raised by installer if pre-merge cairosvg benchmark > 20 s
 # (see docs/muf-source.md for the recorded measurement).
@@ -1363,7 +1367,7 @@ def lookup_callsign(call):
 
     # Fallback: hamdb.org (international)
     try:
-        req = Request(f'https://api.hamdb.org/{call}/json/hamclock', headers={'User-Agent': UA})
+        req = Request(f'https://api.hamdb.org/{call}/json/ham-dashboard', headers={'User-Agent': UA})
         with urlopen(req, timeout=8) as resp:
             data = json.loads(resp.read().decode('utf-8'))
         cs = data.get('hamdb', {}).get('callsign', {})
@@ -2644,7 +2648,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    print(f'HamClock Lite starting on port {PORT}...')
+    print(f'HamHQ Lite starting on port {PORT}...')
     # Tier 2.1: restore BEFORE the fetcher thread starts and BEFORE the socket
     # binds. Both orderings matter — after the thread, a boot fetch could
     # publish a fresh image and then be overwritten by the older disk copy;
@@ -2667,7 +2671,7 @@ sudo tee "$INSTALL_DIR/index.html" > /dev/null << 'HTMLEOF'
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HamClock Lite</title>
+<title>HamHQ Lite</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{
@@ -2871,7 +2875,7 @@ cursor:pointer;
 <!-- Setup wizard overlay -->
 <div id="setup" style="display:none">
 <div class="setup-card">
-<div class="setup-title">HAMCLOCK LITE SETUP</div>
+<div class="setup-title">HamHQ Lite SETUP</div>
 <div class="setup-field">
 <label class="setup-label">YOUR CALLSIGN</label>
 <input type="text" id="inCallsign" class="setup-input" placeholder="W1ABC" style="text-transform:uppercase">
@@ -2944,7 +2948,7 @@ cursor:pointer;
 <div class="hdr">
 <span>
 <svg class="powercat" viewBox="0 0 300 222.84" aria-hidden="true"><path fill="currentColor" d="M299.82 58.88c-5 16-13.15 30.68-23.6 44.37-3.31-.23-6.62-1-9.92-1.46-2.62 5.85-6.15 11.61-11.62 16.15a1.15 1.15 0 01-1.38-.23c-1.31-1.85.46-4 .62-6a21.07 21.07 0 00-4.46-18.07 22.56 22.56 0 00-9.92-5.64c-15.54-3-29.76 5.26-38.45 17.94-26.61-8.38-59.14-15.3-88.82-11.68-40.76 5.84-81.51 18.14-106.81 54.82A105.5 105.5 0 000 158.39v-139c11.15-4.49 22.76-7.72 34.6-10.64C46.91 24.28 63.83 34.58 82.43 37c13.92 1.81 27.57-4.19 33.92-16.8A30.9 30.9 0 00119.42.82a268.58 268.58 0 0157.75 1.77A175.28 175.28 0 01208.39 10a130.16 130.16 0 0115.38 6.22c.62.3 1.08.62 1 1.31s-.3 1.32-.92 1.31c-6.63-.17-12.84-.46-19.3-.77a1.85 1.85 0 00-1.85.85c-.28.43.48.69.93.76a342.15 342.15 0 0145.21 9.85 153.28 153.28 0 0148.75 24.6c1.41 1.06 2.93 2.68 2.23 4.75zM77.13 29.81c8.23 2.16 18.45 1.54 25.45-3.07 7.77-5 12-16.23 10.76-25.45H37.22C47.37 15.05 61 26.51 77.13 29.81zm29.14 181.1c-12.07-15.23-14.38-39.3-5.38-56.75 8.84-20 29.84-30.07 50-32.68 14.38-2.16 29.46-.46 43.37 2.15a59.86 59.86 0 013.23-12.84c-6.61-1.54-13.15-3.46-19.84-4.77-19.37-3.77-40-6.38-60.36-4.23-19.69 2.08-38.45 7.08-55.06 16.92-12.38 6.69-24.91 17.92-29.84 31.22-2.15 5.84-4.07 11.84-4.07 18.45.23 19.92 13.46 39.07 31.76 47.37 11.45 5.85 25.14 8.85 38.75 6 4.69-1 9.39-2 13.38-4.31a69.83 69.83 0 01-5.94-6.53zM239.3 152c2.54-5.61 4.77-11.79 5.08-18.25-.23-.77-1-.84-1.69-.92-5.38 7.46-12.71 13.93-21.22 16.53-3.77 1.15-9.43 1.94-13.23.85-8.31-2.39-13.77-11.23-15-19.31a58.7 58.7 0 00-9.53-1.76c-20.3-2.08-40.91 3.15-52.52 20.76-7.46 11.84-6.2 28.85.38 41.52a26.08 26.08 0 009.92 10.46c1.69-5.15 5.46-9.84 9.92-13.38a34.65 34.65 0 0118-5.84c11.76-.39 22.68 6.61 28 17.22 15-6.84 29.76-16.62 41.6-29.37a66.59 66.59 0 008.3-10.31 76.48 76.48 0 00-8.01-8.2z"/></svg>
-<span class="hdr-title">HAMCLOCK LITE</span>
+<span class="hdr-title">HamHQ Lite</span>
 <span id="hdrCallsign" style="color:var(--callsign);margin-left:12px;cursor:pointer"></span>
 </span>
 <span class="hdr-clocks">
@@ -3021,7 +3025,7 @@ cursor:pointer;
 </div>
 <div class="sbar">
 <span id="sbarLeft">Connecting...</span>
-<span id="sbarRight">HamClock Lite v2.0</span>
+<span id="sbarRight">HamHQ Lite v2.0</span>
 </div>
 </div><!-- end dashboard -->
 <script>
@@ -3547,7 +3551,7 @@ HTMLEOF
 
 echo "Writing hamclock_data.py..."
 sudo tee "$INSTALL_DIR/hamclock_data.py" > /dev/null << 'HCDATAEOF'
-"""Shared data-fetching layer for HamClock Lite native GUI clients.
+"""Shared data-fetching layer for HamHQ Lite native GUI clients.
 
 Polls the same /api/* endpoints the browser uses, caching JSON dicts and
 raw image bytes for Pygame/Tkinter kiosks on Raspberry Pi 1.
@@ -3571,7 +3575,7 @@ def picture_id(data):
 
 
 class HamClockData:
-    """Thread-safe data-fetching layer for HamClock Lite native clients.
+    """Thread-safe data-fetching layer for HamHQ Lite native clients.
 
     Polls /api/* JSON endpoints and binary image endpoints on configurable
     intervals. Native GUI code reads the cached attributes directly
@@ -3584,7 +3588,7 @@ class HamClockData:
     """
 
     DEFAULT_SERVER = 'http://localhost:8080'
-    USER_AGENT = 'HamClockNative/1.0'
+    USER_AGENT = 'hamhq-lite-display/1.0'
     JSON_TIMEOUT = 10
     IMAGE_TIMEOUT = 20
 
@@ -3629,7 +3633,7 @@ class HamClockData:
     }
 
     def __init__(self, server_url='http://localhost:8080'):
-        """Initialize with the HamClock server URL (default localhost:8080)."""
+        """Initialize with the HamHQ server URL (default localhost:8080)."""
         self.server_url = server_url.rstrip('/')
         # JSON cache
         self.solar = {}
@@ -4050,7 +4054,7 @@ HCDATAEOF
 
 echo "Writing hamclock_pygame.py..."
 sudo tee "$INSTALL_DIR/hamclock_pygame.py" > /dev/null << 'HCPYEOF'
-"""Native Pygame client for HamClock Lite.
+"""Native Pygame client for HamHQ Lite.
 
 Replaces the browser on a Raspberry Pi 1 Model B, fetching data from
 the same /api/* endpoints as the web UI but rendering directly with
@@ -4812,7 +4816,7 @@ def setup_screen(screen, fonts, theme, initial=None, allow_cancel=False,
         screen.fill(theme["bg"])
         pygame.draw.rect(screen, theme["card"],
                          pygame.Rect(px, py, panel_w, panel_h))
-        heading = "HAMCLOCK SETTINGS" if initial is not None else "HAMCLOCK SETUP"
+        heading = "HamHQ SETTINGS" if initial is not None else "HamHQ SETUP"
         title = title_font.render(heading, True, theme["fg"])
         screen.blit(title, (sw // 2 - title.get_width() // 2, py + 10))
 
@@ -5777,7 +5781,7 @@ def _blit_text(screen, font, text, color, x, y, cache=True):
                     # text colour EVERYWHERE — the glyph shape lives entirely
                     # in the alpha channel. Surface.convert() drops that
                     # channel, so every AA'd string painted as a solid filled
-                    # rectangle: the 'HAMCLOCK LITE' banner and all five MUF
+                    # rectangle: the 'HamHQ Lite' banner and all five MUF
                     # STATUS values were unreadable blocks on the real display
                     # as well as headless. Keep the alpha for those.
                     if surf.get_flags() & pygame.SRCALPHA:
@@ -6057,7 +6061,7 @@ def draw_header(screen, rect, callsign, fonts, theme, data=None):
     # 155 px at 720x450.
     f = fonts['title']
     ty = rect.y + max(0, (rect.h - f.get_height()) // 2)
-    _blit_fit(screen, f, 'HAMCLOCK LITE', theme['accent'],
+    _blit_fit(screen, f, 'HamHQ Lite', theme['accent'],
               title_x, ty, call_x - title_x - 4)
     if callsign:
         _blit_fit(screen, f, str(callsign), theme['bright'],
@@ -7628,13 +7632,13 @@ def _compute_dirty_rects(state, panel_rects, active_tab,
 # Stdlib only (urllib/json/base64/uuid): the Pi must not grow a pip dependency
 # for this.
 
-TELEMETRY_URL = 'https://hamclock-reborn.org/api/telemetry'
+TELEMETRY_URL = 'https://hamhq.app/api/telemetry'
 TELEMETRY_SCHEMA = 1
 # One attempt, 15 s. Long enough for a slow rural uplink to finish a ~130 KB
 # POST, short enough that the operator gets an answer while still looking at
 # the screen.
 TELEMETRY_TIMEOUT_S = 15.0
-TELEMETRY_UA = 'hamclock-pi1-report/1 (+https://hamclock-reborn.org)'
+TELEMETRY_UA = 'hamhq-lite-report/1 (+https://hamhq.app)'
 
 # How long the render loop waits before it takes the button back.
 #
@@ -8628,7 +8632,7 @@ def _report_confirm_lines(payload, callsign=''):
         size_s = None
 
     L = []
-    L.append(('Send a one-off diagnostics report to the HamClock project?',
+    L.append(('Send a one-off diagnostics report to the HamHQ project?',
               'fg'))
     L.append(('Destination:  ' + TELEMETRY_URL, 'accent'))
     L.append(('', 'fg'))
@@ -9107,7 +9111,7 @@ def _update_confirm_lines(status):
     inst = st.get('installed') or '(unknown)'
     avail = st.get('available') or '(unknown)'
     L = []
-    L.append(('Install HamClock Lite %s on this Pi?' % avail, 'fg'))
+    L.append(('Install HamHQ Lite %s on this Pi?' % avail, 'fg'))
     L.append(('', 'fg'))
     L.append(('  Installed now   %s' % inst, 'label'))
     L.append(('  Would install   %s' % avail, 'accent'))
@@ -9117,7 +9121,7 @@ def _update_confirm_lines(status):
               'label'))
     L.append(('     the published SHA-256 before running any part of it', 'label'))
     L.append(('  2. back up the current install, then replace it', 'label'))
-    L.append(('  3. restart the HamClock services — THIS DISPLAY WILL GO',
+    L.append(('  3. restart the HamHQ services — THIS DISPLAY WILL GO',
               'label'))
     L.append(('     BLANK for a minute or two and come back on its own', 'label'))
     L.append(('  4. REBOOT ITSELF if the boot configuration changed', 'fair'))
@@ -9444,7 +9448,7 @@ def main(argv=None):
         _mode_pref = None
 
     screen = _init_display(requested_mode=_mode_pref)
-    pygame.display.set_caption('HamClock Lite')
+    pygame.display.set_caption('HamHQ Lite')
     try:
         pygame.mouse.set_visible(True)
     except Exception:
@@ -10456,11 +10460,11 @@ HCPYEOF
 
 echo "Writing hamclock_tkinter.py..."
 sudo tee "$INSTALL_DIR/hamclock_tkinter.py" > /dev/null << 'HCTKEOF'
-"""HamClock Lite native Tkinter client.
+"""HamHQ Lite native Tkinter client.
 
-A minimal-dependency native GUI that replaces the browser-based HamClock Lite
+A minimal-dependency native GUI that replaces the browser-based HamHQ Lite
 dashboard on Raspberry Pi 1 Model B (700 MHz ARMv6, 512 MB RAM). Fetches data
-from the existing HamClock server at http://localhost:8080/api/* via the
+from the existing HamHQ server at http://localhost:8080/api/* via the
 shared hamclock_data.HamClockData class and renders the dashboard using
 native Tkinter widgets, saving significant RAM/CPU vs. a browser stack.
 
@@ -10568,7 +10572,7 @@ def _kv_row(body, row, label, initial='—'):
 
 
 class HamClockTkApp:
-    """Native Tkinter HamClock Lite dashboard."""
+    """Native Tkinter HamHQ Lite dashboard."""
 
     def __init__(self, root):
         self.root = root
@@ -10576,7 +10580,7 @@ class HamClockTkApp:
         self.data.start_background()
 
         root.configure(bg=BG)
-        root.title('HamClock Lite')
+        root.title('HamHQ Lite')
         root.geometry('1440x900')
         try:
             root.attributes('-fullscreen', True)
@@ -10639,7 +10643,7 @@ class HamClockTkApp:
         header = tk.Frame(self.root, bg=BORDER, bd=0)
         header.grid(row=0, column=0, columnspan=3, sticky='ew', padx=4, pady=(4, 2))
         tk.Label(
-            header, text='HAMCLOCK LITE', bg=BORDER, fg=ACCENT_GOLD,
+            header, text='HamHQ Lite', bg=BORDER, fg=ACCENT_GOLD,
             font=FONT_HEADER, padx=10, pady=6,
         ).pack(side='left')
         tk.Label(
@@ -11140,7 +11144,7 @@ echo "Writing root helper scripts..."
 # the file into the shell. Quoted so nothing inside expands.
 sudo tee "$INSTALL_DIR/hamclock-update.sh" > /dev/null << 'HCUPDATESH'
 #!/bin/bash
-# HamClock Lite updater — runs as root, triggered by an unprivileged request.
+# HamHQ Lite updater — runs as root, triggered by an unprivileged request.
 #
 # SECURITY MODEL
 # --------------
@@ -11163,7 +11167,7 @@ sudo tee "$INSTALL_DIR/hamclock-update.sh" > /dev/null << 'HCUPDATESH'
 #             (rolled back) / 5 apply failed AND rollback failed
 set -o pipefail
 
-BASE_URL="https://hamclock-reborn.org"
+BASE_URL="https://hamhq.app"
 MANIFEST_URL="$BASE_URL/downloads/pi1-install.version.json"
 INSTALLER_URL="$BASE_URL/downloads/pi1-install.sh"
 
@@ -11239,8 +11243,11 @@ sanitize_sha256() {
     printf '%s' "$s"
 }
 
+# Both downloads follow a redirect (-L), so that the site can move again without
+# cutting installed Pis off, as it did when it became hamhq.app. --proto keeps
+# every step of the way on https.
 fetch_manifest() {
-    curl -fsS --max-time 20 --proto '=https' --tlsv1.2 "$MANIFEST_URL" 2>/dev/null
+    curl -fsSL --max-time 20 --proto '=https' --tlsv1.2 "$MANIFEST_URL" 2>/dev/null
 }
 
 do_check() {
@@ -11307,7 +11314,7 @@ do_apply() {
     tmp=$(mktemp /tmp/hamclock-install.XXXXXX.sh) || return 2
     trap 'rm -f "$tmp"' RETURN
 
-    if ! curl -fsS --max-time 180 --proto '=https' --tlsv1.2 -o "$tmp" "$INSTALLER_URL"; then
+    if ! curl -fsSL --max-time 180 --proto '=https' --tlsv1.2 -o "$tmp" "$INSTALLER_URL"; then
         log "apply: download failed"
         write_status "error" "$cur" "$avail" "download failed"
         return 2
@@ -11574,7 +11581,7 @@ done
 # text itself. scripts/sync_installers.py stamps it from the repo VERSION file
 # and --check fails the build if the two drift.
 sudo tee "$INSTALL_DIR/VERSION" > /dev/null << 'HCVERSIONTXT'
-1.0.13
+1.0.14
 HCVERSIONTXT
 sudo chown root:root "$INSTALL_DIR/VERSION"
 sudo chmod 0644 "$INSTALL_DIR/VERSION"
@@ -11661,7 +11668,7 @@ sudo python3 -m compileall -q "$INSTALL_DIR" >/dev/null 2>&1 || true
 sudo python3 -O -m compileall -q "$INSTALL_DIR" >/dev/null 2>&1 || true
 
 # ── Step 5: Create hamclock-lite systemd service ────────────────────
-echo "Creating HamClock server service..."
+echo "Creating HamHQ Lite server service..."
 # The unit is rewritten on EVERY run (it used to sit inside
 # `if ! systemctl is-enabled hamclock-lite`, so an existing box never picked up
 # unit changes such as CacheDirectory=). Only enable/start is first-run
@@ -11685,7 +11692,7 @@ fi
 # (Buster 241, Bullseye 247, Bookworm 252).
 sudo tee /etc/systemd/system/hamclock-lite.service > /dev/null <<EOF
 [Unit]
-Description=HamClock Lite Server
+Description=HamHQ Lite Server
 After=network-online.target
 Wants=network-online.target
 
@@ -11914,7 +11921,7 @@ fi
 if [ "$KIOSK_MODE" = "browser" ]; then
     sudo tee /opt/hamclock-lite/kiosk.sh > /dev/null <<KIOSKEOF
 #!/bin/bash
-# Wait for HamClock server to be ready (Pi 1 boots slowly — allow 2 min)
+# Wait for HamHQ server to be ready (Pi 1 boots slowly — allow 2 min)
 for i in \$(seq 1 120); do
     if curl -s http://localhost:8080/api/health > /dev/null 2>&1; then
         break
@@ -11948,7 +11955,7 @@ KIOSKEOF
 elif [ "$KIOSK_MODE" = "tkinter" ]; then
     sudo tee /opt/hamclock-lite/kiosk.sh > /dev/null <<'KIOSKEOF'
 #!/bin/bash
-# Wait for HamClock server to be ready (Pi 1 boots slowly — allow 2 min)
+# Wait for HamHQ server to be ready (Pi 1 boots slowly — allow 2 min)
 for i in $(seq 1 120); do
     if curl -s http://localhost:8080/api/health > /dev/null 2>&1; then
         break
@@ -11969,7 +11976,7 @@ KIOSKEOF
 elif [ "$KIOSK_MODE" = "pygame" ]; then
     sudo tee /opt/hamclock-lite/kiosk.sh > /dev/null <<'KIOSKEOF'
 #!/bin/bash
-# Wait for HamClock server to be ready (Pi 1 boots slowly — allow 2 min)
+# Wait for HamHQ server to be ready (Pi 1 boots slowly — allow 2 min)
 for i in $(seq 1 120); do
     if curl -s http://localhost:8080/api/health > /dev/null 2>&1; then
         break
@@ -12052,7 +12059,7 @@ fi
 if [ "$KIOSK_MODE" = "pygame" ]; then
     sudo tee /etc/systemd/system/hamclock-kiosk.service > /dev/null <<EOF
 [Unit]
-Description=HamClock Kiosk Display (pygame framebuffer)
+Description=HamHQ Lite display (pygame framebuffer)
 After=hamclock-lite.service
 Wants=hamclock-lite.service
 # Never stop retrying — a fast-failing display must not leave the bare console.
@@ -12087,7 +12094,7 @@ EOF
 else
     sudo tee /etc/systemd/system/hamclock-kiosk.service > /dev/null <<EOF
 [Unit]
-Description=HamClock Kiosk Display
+Description=HamHQ Lite display
 After=hamclock-lite.service
 Wants=hamclock-lite.service
 # Never stop retrying — this also lets X recover once a flaky HDMI/EDID
@@ -12172,7 +12179,7 @@ echo "Installing update/settings systemd units..."
 sudo mkdir -p /etc/systemd/system
 sudo tee "/etc/systemd/system/hamclock-update.path" > /dev/null << 'HCUNIT_UPDATE_PATH'
 [Unit]
-Description=HamClock Lite update request watcher
+Description=HamHQ Lite update request watcher
 # This is the privilege boundary. The dashboard runs as an unprivileged user and
 # is granted no sudo at all; the single thing it can do is create this empty
 # file. systemd (as root) notices and starts the updater, which then decides for
@@ -12188,7 +12195,7 @@ WantedBy=multi-user.target
 HCUNIT_UPDATE_PATH
 sudo tee "/etc/systemd/system/hamclock-update.service" > /dev/null << 'HCUNIT_UPDATE_SERVICE'
 [Unit]
-Description=HamClock Lite update apply
+Description=HamHQ Lite update apply
 After=network-online.target time-sync.target
 Wants=network-online.target
 
@@ -12203,7 +12210,7 @@ TimeoutStartSec=900
 HCUNIT_UPDATE_SERVICE
 sudo tee "/etc/systemd/system/hamclock-update-check.timer" > /dev/null << 'HCUNIT_CHECK_TIMER'
 [Unit]
-Description=HamClock Lite daily update check
+Description=HamHQ Lite daily update check
 Documentation=file:///opt/hamclock-lite/docs/versioning.md
 
 [Timer]
@@ -12224,7 +12231,7 @@ WantedBy=timers.target
 HCUNIT_CHECK_TIMER
 sudo tee "/etc/systemd/system/hamclock-update-check.service" > /dev/null << 'HCUNIT_CHECK_SERVICE'
 [Unit]
-Description=HamClock Lite update check (writes status, installs nothing)
+Description=HamHQ Lite update check (writes status, installs nothing)
 # Checking before the clock is right produces a bogus "checked" timestamp, and
 # TLS certificate validation itself fails when the date is wildly wrong — which
 # on an RTC-less Pi 1 is the normal state for the first minute after boot.
@@ -12242,7 +12249,7 @@ IOSchedulingClass=idle
 HCUNIT_CHECK_SERVICE
 sudo tee "/etc/systemd/system/hamclock-apply-settings.path" > /dev/null << 'HCUNIT_SETTINGS_PATH'
 [Unit]
-Description=HamClock Lite settings-apply request watcher
+Description=HamHQ Lite settings-apply request watcher
 # Same privilege boundary as the updater: the setup wizard runs as an
 # unprivileged user and can save settings.json, but the NTP source lives in a
 # root-owned timesyncd drop-in. The wizard creates this empty file to ask; root
@@ -12257,7 +12264,7 @@ WantedBy=multi-user.target
 HCUNIT_SETTINGS_PATH
 sudo tee "/etc/systemd/system/hamclock-apply-settings.service" > /dev/null << 'HCUNIT_SETTINGS_SERVICE'
 [Unit]
-Description=HamClock Lite apply root-owned settings (NTP)
+Description=HamHQ Lite apply root-owned settings (NTP)
 # No network ordering on purpose: an operator must be able to configure an
 # internal time server before that network is reachable. The script saves the
 # value regardless and only reports whether it resolves.
@@ -12269,7 +12276,7 @@ TimeoutStartSec=120
 HCUNIT_SETTINGS_SERVICE
 sudo tee "/etc/systemd/system/hamclock-apply-settings-boot.service" > /dev/null << 'HCUNIT_SETTINGS_BOOT'
 [Unit]
-Description=HamClock Lite apply NTP setting at boot
+Description=HamHQ Lite apply NTP setting at boot
 ConditionPathExists=/etc/hamclock-lite/settings.json
 # NOTE: do NOT add Before=systemd-timesyncd.service. timesyncd is pulled in by
 # sysinit.target, and this unit is WantedBy=multi-user.target which is ordered
@@ -12309,7 +12316,7 @@ PI_IP=$(hostname -I | awk '{print $1}')
 
 echo ""
 echo "=== Installation Complete — Kiosk Mode Installed ($KIOSK_MODE) ==="
-echo "HamClock will now display fullscreen on this Pi's monitor."
+echo "HamHQ Lite will now display fullscreen on this Pi's monitor."
 echo "It will auto-start on every boot."
 echo ""
 if [ "$KIOSK_MODE" = "browser" ]; then

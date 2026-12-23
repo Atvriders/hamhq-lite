@@ -1,5 +1,5 @@
 [Unit]
-Description=HamClock Lite update check (writes status, installs nothing)
+Description=HamHQ Lite update check (writes status, installs nothing)
 # Checking before the clock is right produces a bogus "checked" timestamp, and
 # TLS certificate validation itself fails when the date is wildly wrong — which
 # on an RTC-less Pi 1 is the normal state for the first minute after boot.

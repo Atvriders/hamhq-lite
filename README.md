@@ -1,8 +1,10 @@
-# HamClock Pi1 — Ham Radio Dashboard for Raspberry Pi 1
+# HamHQ Lite — Ham Radio Dashboard for Raspberry Pi 1
 
-A lightweight ham radio dashboard that runs on the oldest Raspberry Pi. The Pi boots directly into the dashboard on its own screen — no desktop, no login, just HamClock fullscreen. Shows solar conditions, HF band conditions, and DX cluster spots — the same data as [HamClock Reborn](https://github.com/Atvriders/hamclock-reborn), but designed to run on hardware with just 512MB RAM and a 700MHz processor.
+A lightweight ham radio dashboard that runs on the oldest Raspberry Pi. The Pi boots directly into the dashboard on its own screen — no desktop, no login, just the dashboard, fullscreen. Shows solar conditions, HF band conditions, and DX cluster spots. It is the small sister of [HamHQ](https://github.com/Atvriders/hamclock-reborn), which runs at [hamHQ.app](https://hamhq.app/), designed to run on hardware with just 512MB RAM and a 700MHz processor.
 
 **No build tools. No npm. No Node.js. Just Python 3 and a display.**
+
+Until December 2026 it was called HamClock Pi1. Its commands, folders and services still are (`hamclock-…`), so that installed Pis can update in place. Versions up to 1.0.13 look for updates at the project's former address: if yours doesn't offer 1.0.14 by itself, run the [one-line install](#alternative-quick-install-no-github-needed) once. Your settings stay.
 
 ---
 
@@ -54,7 +56,7 @@ You should see something like `git version 2.39.2`. If you get an error, install
 sudo apt install git -y
 ```
 
-### Step 3: Download HamClock Pi1
+### Step 3: Download HamHQ Lite
 
 Type:
 ```bash
@@ -79,14 +81,14 @@ The installer will:
 - Create a system service that starts automatically on boot
 - Install a minimal display server (no full desktop environment)
 - Install the lightest available browser (`surf`, `midori`, or `chromium` as fallback)
-- Auto-launch HamClock fullscreen on boot
+- Auto-launch the dashboard fullscreen on boot
 - Hide the mouse cursor after 3 seconds
 - Disable screen blanking so the display stays on 24/7
 - Start the dashboard
 
 ### Step 5: Your Dashboard Is Live
 
-The dashboard will appear fullscreen on your Pi's monitor — no desktop, just HamClock.
+The dashboard will appear fullscreen on your Pi's monitor — no desktop, just HamHQ Lite.
 
 It also works from any other device on the same network. Open a browser and go to:
 
@@ -96,7 +98,7 @@ http://YOUR_PI_IP_ADDRESS:8080
 
 To find your Pi's IP address, type `hostname -I` on the Pi.
 
-**After a reboot, HamClock starts automatically — no need to log in or type anything.**
+**After a reboot, HamHQ Lite starts automatically — no need to log in or type anything.**
 
 ---
 
@@ -150,24 +152,24 @@ after a day and a half.
 
 | Element | Content |
 |---------|---------|
-| **Header** | HAMCLOCK LITE title, your callsign (click to reopen settings), UTC and local clocks in large type (timezone-aware), heartbeat dot |
+| **Header** | HamHQ Lite title, your callsign (click to reopen settings), UTC and local clocks in large type (timezone-aware), heartbeat dot |
 | **Status bar** | How old each feed is (Solar / Bands / DX, as the server last fetched it), red once a feed is three fetch intervals old; `server silent` if the dashboard cannot reach its own server; the spot count |
 
 ---
 
 ## Useful Commands
 
-Check if HamClock is running:
+Check if HamHQ Lite is running:
 ```bash
 sudo systemctl status hamclock-lite
 ```
 
-Restart HamClock:
+Restart HamHQ Lite:
 ```bash
 sudo systemctl restart hamclock-lite
 ```
 
-Stop HamClock:
+Stop HamHQ Lite:
 ```bash
 sudo systemctl stop hamclock-lite
 ```
@@ -314,12 +316,12 @@ it is attached.
 
 ### Where it goes
 
-`POST https://hamclock-reborn.org/api/telemetry`, over HTTPS, one attempt, then
+`POST https://hamhq.app/api/telemetry`, over HTTPS, one attempt, then
 it gives up. The status bar tells you whether it actually went.
 
 Reports land in a log file and a screenshot folder on that server. Be aware
 that the **summary list is publicly readable** at
-`https://hamclock-reborn.org/api/telemetry/reports` — that listing shows the
+`https://hamhq.app/api/telemetry/reports` — that listing shows the
 hardware, display, versions, and timing metadata plus the random report ID.
 **Screenshots are not in it**, and neither is your IP address (which is only
 ever stored hashed and truncated). Neither is your server diagnostics blob,
@@ -383,15 +385,15 @@ offline-install.sh — Self-contained bundle of all the above; safe for
 
 ## Alternative: Quick Install (No GitHub Needed)
 
-If GitHub is blocked on your network (common on college/school networks), you can install with one command directly from hamclock-reborn.org:
+If GitHub is blocked on your network (common on college/school networks), you can install with one command directly from hamHQ.app:
 
 ```bash
-curl -sL https://hamclock-reborn.org/downloads/pi1-install.sh | bash
+curl -sL https://hamhq.app/downloads/pi1-install.sh | bash
 ```
 
 Or if `curl` isn't installed:
 ```bash
-wget -qO- https://hamclock-reborn.org/downloads/pi1-install.sh | bash
+wget -qO- https://hamhq.app/downloads/pi1-install.sh | bash
 ```
 
 This downloads and runs a self-contained installer that has everything embedded — no git needed. The Pi still needs internet to fetch ham radio data (solar conditions, DX spots), just not GitHub specifically.
@@ -400,13 +402,13 @@ The curl-pipe installer also accepts the same display-mode flags as `kiosk-insta
 
 ```bash
 # Default (pygame native client)
-curl -sL https://hamclock-reborn.org/downloads/pi1-install.sh | bash
+curl -sL https://hamhq.app/downloads/pi1-install.sh | bash
 
 # Tkinter mode
-curl -sL https://hamclock-reborn.org/downloads/pi1-install.sh | bash -s -- --tkinter
+curl -sL https://hamhq.app/downloads/pi1-install.sh | bash -s -- --tkinter
 
 # Browser mode (opt-in)
-curl -sL https://hamclock-reborn.org/downloads/pi1-install.sh | bash -s -- --browser
+curl -sL https://hamhq.app/downloads/pi1-install.sh | bash -s -- --browser
 ```
 
 Note the `bash -s -- --pygame` pattern: `-s` tells bash to read the script from stdin (the curl output), and `--` separates bash's own arguments from the arguments passed through to the script.
@@ -415,7 +417,7 @@ Note the `bash -s -- --pygame` pattern: `-s` tells bash to read the script from 
 
 ## Alternative: Headless Mode
 
-If you don't have a monitor connected to the Pi, you can run HamClock in headless mode instead. In Step 4, use `./install.sh` instead of `./kiosk-install.sh`:
+If you don't have a monitor connected to the Pi, you can run HamHQ Lite in headless mode instead. In Step 4, use `./install.sh` instead of `./kiosk-install.sh`:
 
 ```bash
 chmod +x install.sh
@@ -511,7 +513,7 @@ cd ~/hamclock-pi1
 ./kiosk-install.sh --browser  # explicit
 ```
 
-Installs the minimal X11 stack (`xserver-xorg`, `xinit`, `matchbox-window-manager`) and the lightest available browser (`surf`, `midori`, or `chromium` as fallback) and boots the Pi straight into HamClock fullscreen at 1440×900.
+Installs the minimal X11 stack (`xserver-xorg`, `xinit`, `matchbox-window-manager`) and the lightest available browser (`surf`, `midori`, or `chromium` as fallback) and boots the Pi straight into HamHQ Lite fullscreen at 1440×900.
 
 ### Which one should I use?
 
@@ -577,4 +579,4 @@ via `sudo hamclock-setup --callsign W1ABC --timezone America/Chicago --theme kst
 
 ---
 
-*Part of [HamClock Reborn](https://github.com/Atvriders/hamclock-reborn) — the full version for Pi 2 and newer.*
+*Part of [HamHQ](https://github.com/Atvriders/hamclock-reborn) — the full version for Pi 2 and newer.*

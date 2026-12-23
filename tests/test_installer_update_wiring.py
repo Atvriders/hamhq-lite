@@ -489,7 +489,7 @@ def test_published_version_matches_the_repo():
 # ---------------------------------------------------------------------------
 
 def _lite_unit(text):
-    m = re.search(r"Description=HamClock Lite Server\n(.*?)\nEOF\n", text, re.S)
+    m = re.search(r"Description=HamHQ Lite Server\n(.*?)\nEOF\n", text, re.S)
     assert m, "hamclock-lite unit heredoc not found"
     return m.group(1)
 

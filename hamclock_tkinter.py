@@ -1,8 +1,8 @@
-"""HamClock Lite native Tkinter client.
+"""HamHQ Lite native Tkinter client.
 
-A minimal-dependency native GUI that replaces the browser-based HamClock Lite
+A minimal-dependency native GUI that replaces the browser-based HamHQ Lite
 dashboard on Raspberry Pi 1 Model B (700 MHz ARMv6, 512 MB RAM). Fetches data
-from the existing HamClock server at http://localhost:8080/api/* via the
+from the existing HamHQ server at http://localhost:8080/api/* via the
 shared hamclock_data.HamClockData class and renders the dashboard using
 native Tkinter widgets, saving significant RAM/CPU vs. a browser stack.
 
@@ -110,7 +110,7 @@ def _kv_row(body, row, label, initial='—'):
 
 
 class HamClockTkApp:
-    """Native Tkinter HamClock Lite dashboard."""
+    """Native Tkinter HamHQ Lite dashboard."""
 
     def __init__(self, root):
         self.root = root
@@ -118,7 +118,7 @@ class HamClockTkApp:
         self.data.start_background()
 
         root.configure(bg=BG)
-        root.title('HamClock Lite')
+        root.title('HamHQ Lite')
         root.geometry('1440x900')
         try:
             root.attributes('-fullscreen', True)
@@ -181,7 +181,7 @@ class HamClockTkApp:
         header = tk.Frame(self.root, bg=BORDER, bd=0)
         header.grid(row=0, column=0, columnspan=3, sticky='ew', padx=4, pady=(4, 2))
         tk.Label(
-            header, text='HAMCLOCK LITE', bg=BORDER, fg=ACCENT_GOLD,
+            header, text='HamHQ Lite', bg=BORDER, fg=ACCENT_GOLD,
             font=FONT_HEADER, padx=10, pady=6,
         ).pack(side='left')
         tk.Label(

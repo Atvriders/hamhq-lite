@@ -2,8 +2,8 @@
 
 kiosk-install.sh is the path the owner's own Pi uses. It used to wrap the
 server.py / index.html copy in `if [ ! -f "$INSTALL_DIR/server.py" ]`, so
-re-running it on a box that already had HamClock refreshed the three native
-client modules and *nothing else* -- every server-side fix (fetch ordering,
+re-running it over an earlier install refreshed the three native client
+modules and *nothing else* -- every server-side fix (fetch ordering,
 cache persistence, MUF rasterize) silently never reached hardware, and the
 newly-copied client then talked to a months-old server.
 
@@ -129,7 +129,7 @@ def test_unit_declares_cache_directory(installer):
         "with EACCES on every boot"
     )
     # It has to be in the [Service] section of the hamclock-lite unit.
-    m = re.search(r"Description=HamClock Lite Server\n(.*?)\nEOF\n", text, re.S)
+    m = re.search(r"Description=HamHQ Lite Server\n(.*?)\nEOF\n", text, re.S)
     assert m, f"{installer.name}: hamclock-lite unit heredoc not found"
     unit = m.group(1)
     assert "[Service]" in unit
@@ -142,7 +142,7 @@ def test_cache_dir_is_not_created_inside_the_unit_heredoc(installer):
     """A stray shell line inside the unit body makes the unit unparseable and
     the service never starts."""
     text = installer.read_text()
-    m = re.search(r"Description=HamClock Lite Server\n(.*?)\nEOF\n", text, re.S)
+    m = re.search(r"Description=HamHQ Lite Server\n(.*?)\nEOF\n", text, re.S)
     unit = m.group(1)
     for line in unit.split("\n"):
         assert not line.lstrip().startswith("sudo "), (

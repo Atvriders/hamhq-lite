@@ -120,7 +120,7 @@ def test_update_uses_https_only():
     src = open(UPDATE).read()
     assert "--proto '=https'" in src, "must pin https; a redirect to http would "\
                                       "let the network choose what root runs"
-    assert "http://hamclock-reborn.org" not in src
+    assert "http://hamhq.app" not in src
 
 
 # ------------------------------------------------------- NTP validation

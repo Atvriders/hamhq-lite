@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VERSION_FILE = os.path.join(REPO, "VERSION")
-DEFAULT_BASE_URL = "https://hamclock-reborn.org"
+DEFAULT_BASE_URL = "https://hamhq.app"
 
 # Same shape the updater's sanitize_version() will accept. Keeping the two in
 # agreement matters: a version this script happily writes but the Pi silently

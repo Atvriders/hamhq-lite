@@ -38,7 +38,7 @@ alone cannot: when it was built and which commit it came from.
   "version": "1.0.0",
   "built": "2026-07-26T22:00:00Z",
   "commit": "e0be598",
-  "installer": "https://hamclock-reborn.org/downloads/pi1-install.sh",
+  "installer": "https://hamhq.app/downloads/pi1-install.sh",
   "sha256": "<of the installer that was published>"
 }
 ```

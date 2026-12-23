@@ -1,5 +1,5 @@
 [Unit]
-Description=HamClock Lite update request watcher
+Description=HamHQ Lite update request watcher
 # This is the privilege boundary. The dashboard runs as an unprivileged user and
 # is granted no sudo at all; the single thing it can do is create this empty
 # file. systemd (as root) notices and starts the updater, which then decides for

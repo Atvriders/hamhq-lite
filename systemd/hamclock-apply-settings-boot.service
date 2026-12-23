@@ -1,5 +1,5 @@
 [Unit]
-Description=HamClock Lite apply NTP setting at boot
+Description=HamHQ Lite apply NTP setting at boot
 ConditionPathExists=/etc/hamclock-lite/settings.json
 # NOTE: do NOT add Before=systemd-timesyncd.service. timesyncd is pulled in by
 # sysinit.target, and this unit is WantedBy=multi-user.target which is ordered

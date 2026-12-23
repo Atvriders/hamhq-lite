@@ -1,10 +1,10 @@
 #!/bin/bash
-# HamClock Lite — Raspberry Pi 1 Installer
+# HamHQ Lite — Raspberry Pi 1 Installer
 # Run on a fresh Raspberry Pi OS Lite installation
 
 set -euo pipefail
 
-echo "=== HamClock Lite Installer ==="
+echo "=== HamHQ Lite Installer ==="
 echo "Installing for Raspberry Pi 1 (ARMv6)"
 echo ""
 
@@ -38,7 +38,7 @@ sudo chmod +x "$INSTALL_DIR/server.py"
 # Create systemd service
 sudo tee /etc/systemd/system/hamclock-lite.service > /dev/null <<EOF
 [Unit]
-Description=HamClock Lite
+Description=HamHQ Lite
 After=network-online.target
 Wants=network-online.target
 
@@ -69,7 +69,7 @@ sleep 2
 if sudo systemctl is-active --quiet hamclock-lite; then
     echo ""
     echo "=== Installation Complete ==="
-    echo "HamClock Lite is running at: http://$(hostname -I | awk '{print $1}'):8080"
+    echo "HamHQ Lite is running at: http://$(hostname -I | awk '{print $1}'):8080"
 else
     echo ""
     echo "=== Warning: Service failed to start ==="

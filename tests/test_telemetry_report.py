@@ -504,7 +504,7 @@ def test_post_sends_json_by_post(monkeypatch):
     monkeypatch.setattr(hp, '_urlopen', fake)
     ok, msg = hp._post_telemetry({'schema': 1, 'device_id': 'x'})
     assert ok is True
-    assert seen['url'] == 'https://hamclock-reborn.org/api/telemetry'
+    assert seen['url'] == 'https://hamhq.app/api/telemetry'
     assert seen['method'] == 'POST'
     assert seen['ctype'] == 'application/json'
     assert json.loads(seen['body'].decode()) == {'schema': 1,
@@ -560,7 +560,7 @@ def test_confirm_lines_name_the_destination(screen, fonts, no_server,
                      hp._report_confirm_lines(_payload(screen, fonts),
                                               'W1ABC'))
     assert hp.TELEMETRY_URL in text
-    assert 'hamclock-reborn.org' in text
+    assert 'hamhq.app' in text
 
 
 def test_confirm_lines_say_plainly_it_is_not_anonymous(screen, fonts,

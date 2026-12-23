@@ -1,4 +1,4 @@
-"""Shared data-fetching layer for HamClock Lite native GUI clients.
+"""Shared data-fetching layer for HamHQ Lite native GUI clients.
 
 Polls the same /api/* endpoints the browser uses, caching JSON dicts and
 raw image bytes for Pygame/Tkinter kiosks on Raspberry Pi 1.
@@ -22,7 +22,7 @@ def picture_id(data):
 
 
 class HamClockData:
-    """Thread-safe data-fetching layer for HamClock Lite native clients.
+    """Thread-safe data-fetching layer for HamHQ Lite native clients.
 
     Polls /api/* JSON endpoints and binary image endpoints on configurable
     intervals. Native GUI code reads the cached attributes directly
@@ -35,7 +35,7 @@ class HamClockData:
     """
 
     DEFAULT_SERVER = 'http://localhost:8080'
-    USER_AGENT = 'HamClockNative/1.0'
+    USER_AGENT = 'hamhq-lite-display/1.0'
     JSON_TIMEOUT = 10
     IMAGE_TIMEOUT = 20
 
@@ -80,7 +80,7 @@ class HamClockData:
     }
 
     def __init__(self, server_url='http://localhost:8080'):
-        """Initialize with the HamClock server URL (default localhost:8080)."""
+        """Initialize with the HamHQ server URL (default localhost:8080)."""
         self.server_url = server_url.rstrip('/')
         # JSON cache
         self.solar = {}

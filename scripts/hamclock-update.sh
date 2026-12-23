@@ -1,5 +1,5 @@
 #!/bin/bash
-# HamClock Lite updater — runs as root, triggered by an unprivileged request.
+# HamHQ Lite updater — runs as root, triggered by an unprivileged request.
 #
 # SECURITY MODEL
 # --------------
@@ -22,7 +22,7 @@
 #             (rolled back) / 5 apply failed AND rollback failed
 set -o pipefail
 
-BASE_URL="https://hamclock-reborn.org"
+BASE_URL="https://hamhq.app"
 MANIFEST_URL="$BASE_URL/downloads/pi1-install.version.json"
 INSTALLER_URL="$BASE_URL/downloads/pi1-install.sh"
 
@@ -98,8 +98,11 @@ sanitize_sha256() {
     printf '%s' "$s"
 }
 
+# Both downloads follow a redirect (-L), so that the site can move again without
+# cutting installed Pis off, as it did when it became hamhq.app. --proto keeps
+# every step of the way on https.
 fetch_manifest() {
-    curl -fsS --max-time 20 --proto '=https' --tlsv1.2 "$MANIFEST_URL" 2>/dev/null
+    curl -fsSL --max-time 20 --proto '=https' --tlsv1.2 "$MANIFEST_URL" 2>/dev/null
 }
 
 do_check() {
@@ -166,7 +169,7 @@ do_apply() {
     tmp=$(mktemp /tmp/hamclock-install.XXXXXX.sh) || return 2
     trap 'rm -f "$tmp"' RETURN
 
-    if ! curl -fsS --max-time 180 --proto '=https' --tlsv1.2 -o "$tmp" "$INSTALLER_URL"; then
+    if ! curl -fsSL --max-time 180 --proto '=https' --tlsv1.2 -o "$tmp" "$INSTALLER_URL"; then
         log "apply: download failed"
         write_status "error" "$cur" "$avail" "download failed"
         return 2
