@@ -72,7 +72,7 @@ ENDPOINTS = ('solar', 'bands', 'dxspots')
 
 # Upstream host -> the recording that answers for it. Anything else a fetcher
 # asks for is refused, so these tests cannot reach the network (fetch_dx's
-# ha8tks fallback would only be tried if the hamqth recording failed).
+# backup would only be asked if the hamqth recording failed).
 RECORDED = {
     'www.hamqsl.com': 'hamqsl_solarxml.xml',
     'www.hamqth.com': 'hamqth_dxc.csv',

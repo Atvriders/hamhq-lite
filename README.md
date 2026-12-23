@@ -333,8 +333,8 @@ the Pi's clock has been stepped since it started.
 ### How to never use this
 
 Don't press `T`, and don't click the chip. There is nothing to disable, no
-setting to change, and no service to mask — the code has no path to the network
-that does not go through that confirm box.
+setting to change, and no service to mask: no report leaves the Pi without a yes
+in that confirm box.
 
 If you sent one and want a different random ID next time, delete the
 `device_id` line from your settings file (`sudo nano
@@ -350,7 +350,7 @@ All data comes from free public APIs — no API keys or accounts needed:
 
 - [HamQSL](https://www.hamqsl.com/solarxml.php) — Solar indices and HF band conditions
 - [HamQTH](https://www.hamqth.com/) — DX cluster spots
-- [HA8TKS](https://www.ha8tks.hu/) — DX cluster fallback
+- [hamHQ.app](https://hamhq.app/) — DX spots, only while HamQTH has none. The request carries neither your callsign nor an ID.
 
 ---
 

@@ -1521,56 +1521,92 @@ def freq_to_band(freq_khz):
     return '70cm'
 
 
-def fetch_dx():
-    """Fetch DX spots from HamQTH or fallback.
+DX_URL = 'https://www.hamqth.com/dxc_csv.php?limit=15'
+# Asked only while HamQTH has nothing for us: the list of the full version,
+# which collects its spots elsewhere. JSON, the newest 30, newest first.
+DX_BACKUP_URL = 'https://hamhq.app/api/dxspots'
 
-    Tier 1b perf: limit=15 (was 30) is enough for the pygame client
+
+def _dx_from_hamqth(text):
+    spots = []
+    for line in text.strip().split('\n'):
+        # HamQTH uses ^ as delimiter, some use ,
+        sep = '^' if '^' in line else ','
+        parts = line.split(sep)
+        if len(parts) < 5:
+            continue
+        try:
+            # Format: spotter^freq^dx^comment^time^...
+            freq = parts[1].strip()
+            freq_khz = float(freq)
+            country = parts[10].strip() if len(parts) > 10 else ''
+            coords = COUNTRY_COORDS.get(country)
+            # Tier 1b perf: drop the 'country' field — nothing downstream
+            # reads it; only lat/lng are used to plot on the map.
+            spots.append({
+                'frequency': freq,
+                'spotter': parts[0].strip(),
+                'dx': parts[2].strip(),
+                'comment': parts[3].strip() if len(parts) > 3 else '',
+                'time': parts[4].strip() if len(parts) > 4 else '',
+                'band': freq_to_band(freq_khz),
+                'lat': coords[0] if coords else None,
+                'lng': coords[1] if coords else None,
+            })
+        except (ValueError, IndexError):
+            continue
+    return spots
+
+
+def _dx_from_hamhq(text):
+    """The same spots the way HamQTH would have sent them, as many as it is
+    asked for. An entry without a call or a possible frequency is left out."""
+    answer = json.loads(text)
+    if not isinstance(answer, list):
+        raise ValueError('not a list of spots')
+    spots = []
+    for s in answer:
+        try:
+            dx, khz = s['dx'].strip(), float(s['frequency'])
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
+        if not dx or not 0 < khz < 1e9:      # also False for NaN
+            continue
+        when = re.match(r'(\d{4}-\d\d-\d\d)T(\d\d):(\d\d)',
+                        str(s.get('time')))
+        spots.append({
+            'frequency': '%.1f' % khz,
+            'spotter': str(s.get('spotter') or '').strip(),
+            'dx': dx,
+            'comment': str(s.get('comment') or '').strip(),
+            'time': '%s%s %s' % when.group(2, 3, 1) if when else '',
+            'band': freq_to_band(khz),
+            'lat': None,
+            'lng': None,
+        })
+        if len(spots) == 15:
+            break
+    return spots
+
+
+def fetch_dx():
+    """Fetch DX spots from HamQTH, or from hamhq.app while it has none.
+
+    Tier 1b perf: 15 spots (was 30) is enough for the pygame client
     (8 rows in draw_dx_spots at 1440x900 + band-activity histogram which needs
     counts per band). Halves the upstream CSV and the cached payload.
     """
-    urls = [
-        'https://www.hamqth.com/dxc_csv.php?limit=15',
-        'https://www.ha8tks.hu/dx/dxc_csv.php?limit=15',
-    ]
     # One diagnostics record per CALL, not per URL: recording inside the loop
-    # would count a primary failure that the fallback rescued as a fetch
+    # would count a primary failure that the backup rescued as a fetch
     # failure, and inflate consecutive_failures by 2 per cycle when both fail.
     started = time.monotonic()
     last_error = None
-    for url in urls:
+    for url, parse in ((DX_URL, _dx_from_hamqth),
+                       (DX_BACKUP_URL, _dx_from_hamhq)):
         try:
             req = Request(url, headers={'User-Agent': UA})
             with urlopen(req, timeout=10) as resp:
-                csv_data = resp.read().decode('utf-8', errors='replace')
-
-            spots = []
-            for line in csv_data.strip().split('\n'):
-                # HamQTH uses ^ as delimiter, some use ,
-                sep = '^' if '^' in line else ','
-                parts = line.split(sep)
-                if len(parts) < 5:
-                    continue
-                try:
-                    # Format: spotter^freq^dx^comment^time^...
-                    freq = parts[1].strip()
-                    freq_khz = float(freq)
-                    country = parts[10].strip() if len(parts) > 10 else ''
-                    coords = COUNTRY_COORDS.get(country)
-                    # Tier 1b perf: drop the 'country' field — nothing downstream
-                    # reads it; only lat/lng are used to plot on the map.
-                    spot = {
-                        'frequency': freq,
-                        'spotter': parts[0].strip(),
-                        'dx': parts[2].strip(),
-                        'comment': parts[3].strip() if len(parts) > 3 else '',
-                        'time': parts[4].strip() if len(parts) > 4 else '',
-                        'band': freq_to_band(freq_khz),
-                        'lat': coords[0] if coords else None,
-                        'lng': coords[1] if coords else None,
-                    }
-                    spots.append(spot)
-                except (ValueError, IndexError):
-                    continue
+                spots = parse(resp.read().decode('utf-8', errors='replace'))
 
             if spots:
                 CACHE['dxspots'] = spots
@@ -11583,7 +11619,7 @@ done
 # text itself. scripts/sync_installers.py stamps it from the repo VERSION file
 # and --check fails the build if the two drift.
 sudo tee "$INSTALL_DIR/VERSION" > /dev/null << 'HCVERSIONTXT'
-1.0.15
+1.0.16
 HCVERSIONTXT
 sudo chown root:root "$INSTALL_DIR/VERSION"
 sudo chmod 0644 "$INSTALL_DIR/VERSION"

@@ -41,7 +41,7 @@ def test_every_source_is_told_who_asks(monkeypatch):
     server.lookup_callsign('W1AW')
 
     hosts = {re.match(r'https://([^/]+)/', url).group(1) for url, _ in asked}
-    for host in ('www.hamqsl.com', 'www.hamqth.com', 'www.ha8tks.hu',
+    for host in ('www.hamqsl.com', 'www.hamqth.com', 'hamhq.app',
                  'services.swpc.noaa.gov', 'prop.kc2g.com', 'callook.info',
                  'api.hamdb.org'):
         assert host in hosts, (host, sorted(hosts))
