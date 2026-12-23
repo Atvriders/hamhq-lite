@@ -13,7 +13,7 @@
 # armv6 cannot be simulated on a workstation.
 #
 # Modes:
-#   - Run inside a hamclock-pi1 clone -> writes docs/{sdl-backend,muf-source}.md.
+#   - Run inside a clone of hamhq-lite -> writes docs/{sdl-backend,muf-source}.md.
 #   - Run from anywhere else (e.g. curl-pipe'd into /tmp) -> prints the two
 #     docs to stdout with clear dividers so the operator can copy-paste
 #     them back into a clone.
@@ -25,7 +25,7 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-# Detect "running inside a hamclock-pi1 clone": both the pygame client and
+# Detect "running inside a clone of hamhq-lite": both the pygame client and
 # the docs/superpowers tree must exist next to us.
 IN_REPO=0
 if [ -f "$REPO_DIR/hamclock_pygame.py" ] && [ -d "$REPO_DIR/docs/superpowers" ]; then
@@ -196,7 +196,7 @@ else
     printf '%s\n' "$MUF_DOC"
     echo "##### END docs/muf-source.md #####"
     echo ""
-    echo "(not running inside a hamclock-pi1 clone -- copy the two blocks"
+    echo "(not running inside a clone of hamhq-lite -- copy the two blocks"
     echo " above into docs/sdl-backend.md and docs/muf-source.md in the clone)"
 fi
 

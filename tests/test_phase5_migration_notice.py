@@ -24,7 +24,7 @@ fi
 if [ "$REINSTALL_DECISION" != "fresh-install" ] \
     && [ "$PRIOR_MODE_HINT" = "browser" ]; then
     echo "NOTICE: Browser localStorage (theme, callsign) is not migrated to pygame mode."
-    echo "Run 'sudo hamclock-setup' to re-enter your settings."
+    echo "Run 'sudo hamhq-setup' to re-enter your settings."
 fi
 """
 
@@ -46,7 +46,7 @@ def test_browser_to_pygame_prints_notice(tmp_path):
     # Browser kiosk previously installed (unit present, no pygame settings)
     out = _run(tmp_path, unit_present=True, settings_present=False, prior="browser")
     assert "Browser localStorage" in out
-    assert "hamclock-setup" in out
+    assert "hamhq-setup" in out
 
 def test_fresh_install_no_notice(tmp_path):
     out = _run(tmp_path, unit_present=False, settings_present=False, prior="")

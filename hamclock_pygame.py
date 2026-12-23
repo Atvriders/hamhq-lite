@@ -6327,7 +6327,7 @@ def _apply_ntp(ntp_value, conf_path, restart):
 
 
 def _cli_main(argv):
-    ap = argparse.ArgumentParser(prog="hamclock-setup")
+    ap = argparse.ArgumentParser(prog="hamhq-setup")
     ap.add_argument("--setup-cli", action="store_true",
                     help="run headless settings writer")
     ap.add_argument("--callsign")

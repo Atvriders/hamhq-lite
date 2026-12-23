@@ -15,7 +15,7 @@
 
 set -u
 
-echo "=== hamclock-pi1 SDL backend probe ==="
+echo "=== HamHQ Lite SDL backend probe ==="
 echo "host:   $(uname -a)"
 echo "date:   $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo "python: $(python3 --version 2>&1)"

@@ -2,7 +2,7 @@
 
 These three pieces let an operator on real Pi 1B hardware produce the
 two deferred Phase 0 / Phase 2 deliverables (docs/sdl-backend.md and
-docs/muf-source.md) without needing a hamclock-pi1 clone.
+docs/muf-source.md) without needing a clone of hamhq-lite.
 """
 import hashlib
 import subprocess

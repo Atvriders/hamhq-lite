@@ -40,7 +40,7 @@ if [ "$PROBE_ONLY" = "1" ]; then
     # ---- SDL probe (mirrors scripts/probe_sdl_backends.sh) ----
     PROBE_LOG="$OUT_DIR/probe_sdl_backends.log"
     {
-        echo "=== hamclock-pi1 SDL backend probe (inline) ==="
+        echo "=== HamHQ Lite SDL backend probe (inline) ==="
         echo "host:   $(uname -a)"
         echo "date:   $DATE_UTC"
         echo "python: $(python3 --version 2>&1)"
@@ -150,7 +150,7 @@ PYINLINE
     echo
     echo "Wrote $OUT_DIR/sdl-backend.md"
     echo "Wrote $OUT_DIR/muf-source.md"
-    echo "Copy these into docs/ in a hamclock-pi1 clone to unblock Phase 5."
+    echo "Copy these into docs/ in a clone of hamhq-lite to unblock Phase 5."
     exit 0
 fi
 
@@ -159,12 +159,12 @@ echo "Kiosk mode: $KIOSK_MODE"
 INSTALL_DIR="/opt/hamclock-lite"
 SERVICE_USER="${SUDO_USER:-${USER:-root}}"
 
-# ---- Phase 4: settings directory + hamclock-setup wrapper ----
+# ---- Phase 4: settings directory + hamhq-setup command ----
 sudo install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 0755 /etc/hamclock-lite
 
 # Always seed a default settings.json so the wizard never auto-launches
 # on first boot — a headless Pi 1B has no USB keyboard to drive it.
-# User runs `sudo hamclock-setup --callsign W1ABC ...` later to personalize.
+# User runs `sudo hamhq-setup --callsign W1ABC ...` later to personalize.
 if [ ! -f /etc/hamclock-lite/settings.json ]; then
     sudo tee /etc/hamclock-lite/settings.json > /dev/null <<'SETTINGSEOF'
 {
@@ -177,16 +177,17 @@ SETTINGSEOF
     sudo chown $SERVICE_USER:$SERVICE_USER /etc/hamclock-lite/settings.json
     sudo chmod 0644 /etc/hamclock-lite/settings.json
     echo "Wrote default /etc/hamclock-lite/settings.json (callsign=N0CALL)."
-    echo "Run 'sudo hamclock-setup --callsign YOUR_CALL --timezone YOUR_TZ --theme kstate' to personalize."
+    echo "Run 'sudo hamhq-setup --callsign YOUR_CALL --timezone YOUR_TZ --theme kstate' to personalize."
 fi
 
-# Install the hamclock-setup wrapper.
+# Install the hamhq-setup command. hamclock-setup, its name before, stays.
 sudo tee /usr/local/bin/hamclock-setup > /dev/null <<'HSEOF'
 #!/bin/sh
 # Thin wrapper around the pygame client's --setup-cli mode.
 exec python3 /opt/hamclock-lite/hamclock_pygame.py --setup-cli "$@"
 HSEOF
 sudo chmod 0755 /usr/local/bin/hamclock-setup
+sudo ln -sfn hamclock-setup /usr/local/bin/hamhq-setup
 
 echo "=== HamHQ Lite — Full Installer ==="
 echo "This will install HamHQ Lite with kiosk mode (fullscreen on monitor)."
@@ -293,8 +294,9 @@ def _stamp(*keys, at=None):
         CACHE[key] = value
         _STAMPED_AT[key] = (value, at)
 
-# What other sites see. No project name, like the full version.
-UA = 'ham-dashboard-lite/1.0'
+# What the data sources see: which program asks, and where to find somebody
+# if it misbehaves.
+UA = 'HamHQ-Lite/1.0 (+https://hamhq.app)'
 
 # Phase 2: raised by installer if pre-merge cairosvg benchmark > 20 s
 # (see docs/muf-source.md for the recorded measurement).
@@ -1367,7 +1369,7 @@ def lookup_callsign(call):
 
     # Fallback: hamdb.org (international)
     try:
-        req = Request(f'https://api.hamdb.org/{call}/json/ham-dashboard', headers={'User-Agent': UA})
+        req = Request(f'https://api.hamdb.org/{call}/json/hamhq-lite', headers={'User-Agent': UA})
         with urlopen(req, timeout=8) as resp:
             data = json.loads(resp.read().decode('utf-8'))
         cs = data.get('hamdb', {}).get('callsign', {})
@@ -10383,7 +10385,7 @@ def _apply_ntp(ntp_value, conf_path, restart):
 
 
 def _cli_main(argv):
-    ap = argparse.ArgumentParser(prog="hamclock-setup")
+    ap = argparse.ArgumentParser(prog="hamhq-setup")
     ap.add_argument("--setup-cli", action="store_true",
                     help="run headless settings writer")
     ap.add_argument("--callsign")
@@ -11581,7 +11583,7 @@ done
 # text itself. scripts/sync_installers.py stamps it from the repo VERSION file
 # and --check fails the build if the two drift.
 sudo tee "$INSTALL_DIR/VERSION" > /dev/null << 'HCVERSIONTXT'
-1.0.14
+1.0.15
 HCVERSIONTXT
 sudo chown root:root "$INSTALL_DIR/VERSION"
 sudo chmod 0644 "$INSTALL_DIR/VERSION"
@@ -12028,7 +12030,7 @@ if [ "$KIOSK_MODE" = "pygame" ]; then
         && [ "$PRIOR_MODE_HINT" = "browser" ]; then
         echo ""
         echo "NOTICE: Browser localStorage (theme, callsign) is not migrated to pygame mode."
-        echo "Run 'sudo hamclock-setup' to re-enter your settings."
+        echo "Run 'sudo hamhq-setup' to re-enter your settings."
         echo ""
     fi
 
@@ -12036,7 +12038,7 @@ if [ "$KIOSK_MODE" = "pygame" ]; then
         || [ "$REINSTALL_DECISION" = "fresh-install" ]; then
         # Always seed a default settings.json so the wizard never
         # auto-launches on first boot — a headless Pi 1B has no USB
-        # keyboard to drive it. User runs `sudo hamclock-setup` later.
+        # keyboard to drive it. User runs `sudo hamhq-setup` later.
         sudo install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 0755 /etc/hamclock-lite
         if [ ! -f "$SETTINGS_FILE" ]; then
             sudo tee "$SETTINGS_FILE" >/dev/null <<'SETTINGSEOF'
@@ -12050,7 +12052,7 @@ SETTINGSEOF
             sudo chown $SERVICE_USER:$SERVICE_USER "$SETTINGS_FILE"
             sudo chmod 0644 "$SETTINGS_FILE"
         fi
-        echo "Run 'sudo hamclock-setup --callsign W1ABC ...' to personalize your settings."
+        echo "Run 'sudo hamhq-setup --callsign W1ABC ...' to personalize your settings."
     fi
 fi
 # --- end Phase 5 reinstall detection -------------------------------------

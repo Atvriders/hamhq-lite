@@ -81,8 +81,9 @@ def _stamp(*keys, at=None):
         CACHE[key] = value
         _STAMPED_AT[key] = (value, at)
 
-# What other sites see. No project name, like the full version.
-UA = 'ham-dashboard-lite/1.0'
+# What the data sources see: which program asks, and where to find somebody
+# if it misbehaves.
+UA = 'HamHQ-Lite/1.0 (+https://hamhq.app)'
 
 # Phase 2: raised by installer if pre-merge cairosvg benchmark > 20 s
 # (see docs/muf-source.md for the recorded measurement).
@@ -1155,7 +1156,7 @@ def lookup_callsign(call):
 
     # Fallback: hamdb.org (international)
     try:
-        req = Request(f'https://api.hamdb.org/{call}/json/ham-dashboard', headers={'User-Agent': UA})
+        req = Request(f'https://api.hamdb.org/{call}/json/hamhq-lite', headers={'User-Agent': UA})
         with urlopen(req, timeout=8) as resp:
             data = json.loads(resp.read().decode('utf-8'))
         cs = data.get('hamdb', {}).get('callsign', {})

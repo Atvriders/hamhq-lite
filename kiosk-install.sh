@@ -376,16 +376,17 @@ fi
 # Detect the user
 SERVICE_USER="${SUDO_USER:-$USER}"
 
-# ---- Phase 4: settings directory + hamclock-setup wrapper ----
+# ---- Phase 4: settings directory + hamhq-setup command ----
 sudo install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 0755 /etc/hamclock-lite
 
-# Install the hamclock-setup wrapper.
+# Install the hamhq-setup command. hamclock-setup, its name before, stays.
 sudo tee /usr/local/bin/hamclock-setup > /dev/null <<'HSEOF'
 #!/bin/sh
 # Thin wrapper around the pygame client's --setup-cli mode.
 exec python3 /opt/hamclock-lite/hamclock_pygame.py --setup-cli "$@"
 HSEOF
 sudo chmod 0755 /usr/local/bin/hamclock-setup
+sudo ln -sfn hamclock-setup /usr/local/bin/hamhq-setup
 
 # Add user to video and tty groups for X server access
 sudo usermod -aG video,tty,input "$SERVICE_USER"
@@ -567,7 +568,7 @@ if [ "$KIOSK_MODE" = "pygame" ]; then
         && [ "$PRIOR_MODE_HINT" = "browser" ]; then
         echo ""
         echo "NOTICE: Browser localStorage (theme, callsign) is not migrated to pygame mode."
-        echo "Run 'sudo hamclock-setup' to re-enter your settings."
+        echo "Run 'sudo hamhq-setup' to re-enter your settings."
         echo ""
     fi
 
@@ -575,7 +576,7 @@ if [ "$KIOSK_MODE" = "pygame" ]; then
         || [ "$REINSTALL_DECISION" = "fresh-install" ]; then
         # Always seed a default settings.json so the wizard never
         # auto-launches on first boot — a headless Pi 1B has no USB
-        # keyboard to drive it. User runs `sudo hamclock-setup` later.
+        # keyboard to drive it. User runs `sudo hamhq-setup` later.
         sudo install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 0755 /etc/hamclock-lite
         if [ ! -f "$SETTINGS_FILE" ]; then
             sudo tee "$SETTINGS_FILE" >/dev/null <<'SETTINGSEOF'
@@ -589,7 +590,7 @@ SETTINGSEOF
             sudo chown $SERVICE_USER:$SERVICE_USER "$SETTINGS_FILE"
             sudo chmod 0644 "$SETTINGS_FILE"
         fi
-        echo "Run 'sudo hamclock-setup --callsign W1ABC ...' to personalize your settings."
+        echo "Run 'sudo hamhq-setup --callsign W1ABC ...' to personalize your settings."
     fi
     # Keep-settings case: do nothing — wizard will not run.
 fi

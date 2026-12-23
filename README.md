@@ -4,7 +4,9 @@ A lightweight ham radio dashboard that runs on the oldest Raspberry Pi. The Pi b
 
 **No build tools. No npm. No Node.js. Just Python 3 and a display.**
 
-Until December 2026 it was called HamClock Pi1. Its commands, folders and services still are (`hamclock-…`), so that installed Pis can update in place. Versions up to 1.0.13 look for updates at the project's former address: if yours doesn't offer 1.0.14 by itself, run the [one-line install](#alternative-quick-install-no-github-needed) once. Your settings stay.
+Until December 2026 it was called HamClock Pi1. The folders and services on the Pi still are (`hamclock-…`), so that installed Pis can update in place, and the old setup command, `hamclock-setup`, still works. If you cloned the repository before, your folder is called `hamclock-pi1`: use that name in the commands below, or rename the folder.
+
+Versions up to 1.0.13 look for updates at the project's former address. If yours doesn't offer a newer one by itself, run the [one-line install](#alternative-quick-install-no-github-needed) once. Your settings stay.
 
 ---
 
@@ -60,12 +62,12 @@ sudo apt install git -y
 
 Type:
 ```bash
-git clone https://github.com/Atvriders/hamclock-pi1.git
+git clone https://github.com/Atvriders/hamhq-lite.git
 ```
 
 Then go into the folder:
 ```bash
-cd hamclock-pi1
+cd hamhq-lite
 ```
 
 ### Step 4: Run the Kiosk Installer
@@ -219,7 +221,7 @@ sudo systemctl enable hamclock-kiosk && sudo systemctl start hamclock-kiosk
 
 To update to the latest version:
 ```bash
-cd ~/hamclock-pi1
+cd ~/hamhq-lite
 git pull
 ./kiosk-install.sh
 ```
@@ -451,7 +453,7 @@ The lowest-overhead option. Uses Pygame to draw directly to `/dev/fb0` via SDL's
 Install with the `--pygame` flag:
 
 ```bash
-cd ~/hamclock-pi1
+cd ~/hamhq-lite
 ./kiosk-install.sh --pygame
 ```
 
@@ -482,7 +484,7 @@ A stdlib-based alternative using Tkinter widgets. Slightly heavier than Pygame (
 Install with the `--tkinter` flag:
 
 ```bash
-cd ~/hamclock-pi1
+cd ~/hamhq-lite
 ./kiosk-install.sh --tkinter
 ```
 
@@ -505,12 +507,11 @@ Same MUF-map caveat as the Pygame client.
 
 ### Option C — Browser kiosk (`--browser`, opt-in)
 
-The original full-feature mode. If you don't pass any flag, this is what you get:
+The original full-feature mode, in a web browser. It has to be asked for:
 
 ```bash
-cd ~/hamclock-pi1
-./kiosk-install.sh           # default — same as --browser
-./kiosk-install.sh --browser  # explicit
+cd ~/hamhq-lite
+./kiosk-install.sh --browser
 ```
 
 Installs the minimal X11 stack (`xserver-xorg`, `xinit`, `matchbox-window-manager`) and the lightest available browser (`surf`, `midori`, or `chromium` as fallback) and boots the Pi straight into HamHQ Lite fullscreen at 1440×900.
@@ -532,7 +533,7 @@ Installs the minimal X11 stack (`xserver-xorg`, `xinit`, `matchbox-window-manage
 To switch display modes on an already-installed Pi, just re-run the installer with the new flag:
 
 ```bash
-cd ~/hamclock-pi1
+cd ~/hamhq-lite
 ./kiosk-install.sh --pygame   # or --tkinter or --browser
 ```
 
@@ -561,7 +562,7 @@ Pygame is the default, but the browser kiosk is still fully supported. To
 switch an existing Pi 1 back to the browser kiosk:
 
 ```bash
-cd ~/hamclock-pi1
+cd ~/hamhq-lite
 sudo ./kiosk-install.sh --browser
 ```
 
@@ -575,7 +576,7 @@ and NTP server.
 When switching a previously-browser-mode Pi 1 to pygame mode, **browser
 localStorage settings (theme, callsign) are not migrated**. The installer
 prints a one-time notice; re-enter the values in the first-boot wizard or
-via `sudo hamclock-setup --callsign W1ABC --timezone America/Chicago --theme kstate`.
+via `sudo hamhq-setup --callsign W1ABC --timezone America/Chicago --theme kstate`.
 
 ---
 

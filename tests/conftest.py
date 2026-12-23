@@ -1,4 +1,4 @@
-"""Shared pytest fixtures and environment setup for the hamclock-pi1 suite.
+"""Shared pytest fixtures and environment setup for the HamHQ Lite suite.
 
 Sets SDL_VIDEODRIVER=dummy and HAMCLOCK_DEBUG=1 BEFORE pygame is imported
 anywhere in the test session. Every later phase (perf harness, theme
