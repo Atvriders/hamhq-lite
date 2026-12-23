@@ -1,10 +1,10 @@
 """1.0.14: the project is called HamHQ, and its site is hamhq.app.
 
 The Pi asks the site for updates and sends its reports there, so its address
-is not decoration: with the old one, which has stopped resolving, a Pi can do
-neither. Files, folders, services and settings keep the names they have on the
-Pis already installed; only what a person reads, and where it connects,
-changes.
+is not decoration: with one that is dead, as the old one was for some hours on
+the day of the move, a Pi can do neither. Files, folders, services and settings
+keep the names they have on the Pis already installed; only what a person
+reads, and where it connects, changes.
 """
 import os
 import re
@@ -39,7 +39,7 @@ DOCS = ['README.md', os.path.join('docs', 'versioning.md')]
 
 
 @pytest.mark.parametrize('name', SHIPPED + DOCS)
-def test_nothing_points_at_the_address_that_is_gone(name):
+def test_nothing_points_at_the_old_address(name):
     assert 'hamclock-reborn.org' not in _read(name)
 
 
