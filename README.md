@@ -141,7 +141,10 @@ says the feed is down, the MUF map's panel says so in the line under its
 numbers, and the propagation panel leaves that tab out of its rotation until
 the feed is back (click the tab to see why). (A feed that stops answering
 without sending bad data first keeps its last picture up, labelled with its
-age once it is over an hour old.)
+age once it is over an hour old.) A source that keeps sending the same picture
+instead of a new one gets the same label, counted from when the picture last
+changed. Enlil, which NOAA normally runs once a day, is labelled that way only
+after a day and a half.
 
 ### Header & footer
 
@@ -173,6 +176,14 @@ View live logs:
 ```bash
 journalctl -u hamclock-lite -f
 ```
+
+The pygame display keeps its own log (why a diagnostics report was not sent,
+for example):
+```bash
+journalctl -u hamclock-kiosk
+```
+The kiosk install keeps logs in memory to spare the SD card, so a reboot clears
+them.
 
 Run manually (without the service):
 ```bash
@@ -258,6 +269,10 @@ If you want to help fix that, the pygame client can send one diagnostics report.
 That confirm box appears **every single time**. There is no "remember my
 choice", no send at boot, no timer, and no automatic retry if it fails. One
 press, one confirm, one report.
+
+The bar at the bottom of the screen then says "report sent — thank you", or
+"report NOT sent" and why, for ten seconds. To look it up afterwards:
+`journalctl -u hamclock-kiosk | grep report`.
 
 ### What it sends
 

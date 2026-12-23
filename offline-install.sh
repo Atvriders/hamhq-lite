@@ -219,6 +219,7 @@ import signal
 import tempfile
 import time
 import threading
+import zlib
 import subprocess
 import re
 from http.server import SimpleHTTPRequestHandler
@@ -269,6 +270,25 @@ CACHE = {
     'real_drap_image_updated': 0,
     'host_ntp': None,
 }
+
+# *_updated stamp -> (its value, time.monotonic() at that same moment). Ages
+# are read from the second one (_age_of), because the Pi has no battery clock:
+# after a power cut it fetches before NTP has set the time, and a stamp taken
+# then lies hours in the past once NTP has. The value is kept to tell whether
+# the stamp in CACHE is still the one this was noted for; a stamp restored from
+# disk has no entry and is read off the wall clock.
+_STAMPED_AT = {}
+
+
+def _stamp(*keys, at=None):
+    """Set these *_updated stamps in CACHE to now, or to the moment `at` on
+    the time.monotonic() scale."""
+    mono = time.monotonic()
+    at = mono if at is None else at
+    value = time.time() - (mono - at)
+    for key in keys:
+        _STAMPED_AT[key] = (value, at)
+        CACHE[key] = value
 
 UA = 'HamClockLite/1.0'
 
@@ -418,7 +438,9 @@ def _diag_fetch(name, status, started, error=None):
     the top of the fetcher.
 
     `status` is one of:
-      'ok'            — we now hold new bytes.
+      'ok'            — a full body came back. Not always a new picture: a
+                        product that has stalled upstream can be sent again
+                        in full (_file_image), and then only its age shows it.
       'not_modified'  — upstream confirmed (304) the copy we already hold.
       'error'         — nothing usable came back.
 
@@ -694,6 +716,9 @@ def _load_persisted():
                     pass
                 continue
             if clock_ok and epoch > 0 and (now - epoch) > PERSIST_MAX_AGE_S:
+                # Too old to show, but not forgotten: if its source is still
+                # sending it, it comes back this old, not new.
+                _SEEN[key] = [(_id_of(data), epoch, None)]
                 continue
             CACHE[key] = data
             if epoch > 0:
@@ -1453,9 +1478,7 @@ def fetch_hamqsl():
         # request landing between the two statements would receive the NEW
         # ETag with the OLD body — and would then be 304'd on that ETag for up
         # to the full 5-minute solar cadence.
-        stamp = time.time()
-        CACHE['solar_updated'] = stamp
-        CACHE['bands_updated'] = stamp
+        _stamp('solar_updated', 'bands_updated')
         _diag_fetch('hamqsl', 'ok', started)
         print(f'[{time.strftime("%H:%M:%S")}] Solar/bands updated: SFI={solar["sfi"]} Kp={solar["kIndex"]}')
     except Exception as e:
@@ -1552,7 +1575,7 @@ def fetch_dx():
                 # Body before stamp — see the note in fetch_hamqsl: the stamp
                 # is the ETag and a request racing between the two would be
                 # 304'd against a body it never received.
-                CACHE['dx_updated'] = time.time()
+                _stamp('dx_updated')
                 _diag_fetch('dx', 'ok', started)
                 print(f'[{time.strftime("%H:%M:%S")}] DX spots updated: {len(spots)} spots from {url.split("/")[2]}')
                 return
@@ -1589,15 +1612,21 @@ def fetch_muf():
     started = time.monotonic()
     try:
         data, not_modified = _conditional_get(MUF_URL, timeout=20)
-        if not_modified:
+        outcome = 'not_modified' if not_modified else 'ok'
+        how = '304' if not_modified else 'sent again'
+        if not_modified or data == CACHE.get('muf_image'):
+            # The same SVG in a 200 is the 304 upstream did not send: same
+            # map, same age, and no 13 s render of it (see _file_image).
+            #
             # CRITICAL: a 304 must not short-circuit when we have no PNG.
             # One failed rasterize plus a stalled upstream generator (the SVG
             # is regenerated on a schedule; a stall is normal) would otherwise
             # strand /api/muf-map on 503 permanently, because the only code
             # path that renders is the one that just returned early.
             if CACHE.get('muf_image_png'):
-                _diag_fetch('muf', 'not_modified', started)
-                print(f'[{time.strftime("%H:%M:%S")}] MUF map unchanged (304)')
+                _confirm_image('muf_image_png')
+                _diag_fetch('muf', outcome, started)
+                print(f'[{time.strftime("%H:%M:%S")}] MUF map unchanged ({how})')
                 return
             data = CACHE.get('muf_image')
             if not data:
@@ -1608,29 +1637,29 @@ def fetch_muf():
                 print(f'[{time.strftime("%H:%M:%S")}] MUF map unchanged (304), '
                       f'nothing cached to rasterize')
                 return
-            _diag_fetch('muf', 'not_modified', started)
-            print(f'[{time.strftime("%H:%M:%S")}] MUF map unchanged (304), '
+            _diag_fetch('muf', outcome, started)
+            print(f'[{time.strftime("%H:%M:%S")}] MUF map unchanged ({how}), '
                   f're-rasterizing the cached SVG')
         else:
             CACHE['muf_image'] = data
-            CACHE['muf_image_updated'] = time.time()
+            _stamp('muf_image_updated')
             _diag_fetch('muf', 'ok', started)
-        # The PNG inherits the SVG's epoch, not now(): re-rendering a
-        # six-hour-old SVG must not make the map claim to be fresh, or the
-        # /api/health age label (and MUF_STALE_MAX_S) start lying.
-        stamp = CACHE.get('muf_image_updated') or time.time()
         png = _rasterize_muf(data)
         if png:
-            CACHE['muf_image_png'] = png
-            CACHE['muf_image_png_updated'] = stamp
+            # The PNG inherits the SVG's epoch, not now(): re-rendering a
+            # six-hour-old SVG must not make the map claim to be fresh, or the
+            # /api/health age label (and MUF_STALE_MAX_S) start lying. And a
+            # render identical to the PNG we hold is the same map (the night
+            # side alone moves between one map and the next) and keeps that
+            # one's age: a restart loses the SVG but not the PNG.
+            _file_image('muf_image_png', png, source='muf_image')
             _MUF_PNG_SOURCE = 'live'
-            _persist('muf_image_png')
             print(f'[{time.strftime("%H:%M:%S")}] MUF map updated '
                   f'({len(data)} B SVG -> {len(png)} B PNG)')
         else:
             prev = CACHE.get('muf_image_png')
-            age = time.time() - (CACHE.get('muf_image_png_updated') or 0)
-            if prev and age <= MUF_STALE_MAX_S:
+            age = _age_of('muf_image_png_updated', time.time())
+            if prev and 0 <= age <= MUF_STALE_MAX_S:
                 print(f'[{time.strftime("%H:%M:%S")}] MUF map updated '
                       f'({len(data)} B SVG, PNG rasterize failed — '
                       f'keeping last good PNG, age {int(age)} s)')
@@ -1645,6 +1674,109 @@ def fetch_muf():
         print(f'[{time.strftime("%H:%M:%S")}] MUF map fetch failed: {e}')
 
 
+# How long a product may go without a new picture while the one we hold is
+# still its latest. SWPC runs WSA-Enlil once a day, at 00Z, and more often only
+# for a CME, so for most of the day the same picture again is the current one;
+# a day and a half allows for a run half a day late. The other products put out
+# a new picture every few minutes, each with its time printed on it, so for
+# them the same picture again is simply getting old.
+_UNCHANGED_OK_S = {'enlil_image': 36 * 3600}
+
+# image CACHE key -> time.monotonic() when the picture we hold was new. None,
+# or no entry, for one restored from disk: its saved stamp stands.
+_NEW_AT = {}
+
+# image CACHE key -> [(id, stamp, _NEW_AT), ...] of the last few pictures it
+# held, newest last. A poll that times out during a stall takes the fallback
+# URL's picture; when the stalled one is back, it is as old as it was.
+_SEEN = {}
+_SEEN_MAX = 8
+
+# image CACHE key -> (the bytes, their id), so an id is worked out once.
+_IDS = {}
+
+
+def _id_of(data):
+    """Names a picture by its content. hamclock_data.picture_id must agree."""
+    return '%x-%08x' % (len(data), zlib.crc32(data) & 0xffffffff)
+
+
+def _picture_id(key):
+    """The id of the picture in CACHE[key], or None without one."""
+    data = CACHE.get(key)
+    if not data:
+        return None
+    known = _IDS.get(key)
+    if known is None or known[0] is not data:
+        known = _IDS[key] = (data, _id_of(data))
+    return known[1]
+
+
+def _confirm_image(key):
+    """Its source says the picture in CACHE[key] is still the latest: with a
+    304, or with a 200 carrying the same bytes again.
+
+    That does not make it a new picture, so its stamp goes on saying when it
+    was one, and its age keeps counting. A product on a slower schedule
+    (_UNCHANGED_OK_S) counts as current until a run is overdue, and as old as
+    it is from then on. (After a restart that wait runs from when the picture
+    was last confirmed, which is all the disk remembers.)
+    """
+    stamp_key = _PERSIST_KEYS[key][1]
+    ok_for = _UNCHANGED_OK_S.get(key, 0)
+    mono, new_at = time.monotonic(), _NEW_AT.get(key)
+    if new_at is None and (ok_for or not CACHE.get(stamp_key)):
+        # Restored from disk, on a schedule or without a date.
+        now = time.time()
+        new_at = _NEW_AT[key] = mono - max(
+            0.0, now - (CACHE.get(stamp_key) or now))
+    if new_at is not None:
+        _stamp(stamp_key, at=new_at if mono - new_at >= ok_for else mono)
+    _persist(key)
+
+
+def _file_image(key, data, source=None):
+    """Take in image CACHE[key], just fetched. True when it is a new picture.
+
+    NOAA stamps every file with its mirror-sync time, so it answers a
+    conditional GET with a 200 whether or not the product has moved, and a
+    product that stalls comes back as the same bytes looking just published. On
+    Dec 13 2026 that put a D-RAP map valid at 09:35 UTC on the panel at 18:21
+    with no age on it. The same bytes again are the 304 it did not send.
+
+    `source` is the CACHE key of what the picture was made from, for the MUF
+    map: that is as old as its SVG, not as its render.
+    """
+    if data == CACHE.get(key):
+        _confirm_image(key)
+        return False
+    stamp_key, name = _PERSIST_KEYS[key][1], _id_of(data)
+    seen = _SEEN.setdefault(key, [])
+    if CACHE.get(key):
+        seen.append((_picture_id(key), CACHE.get(stamp_key), _NEW_AT.get(key)))
+    back = next((old for old in seen if old[0] == name), None)
+    if back:
+        seen.remove(back)
+    del seen[:-_SEEN_MAX]
+    CACHE[key] = data
+    if back:
+        CACHE[stamp_key], _NEW_AT[key] = back[1], back[2]
+        _confirm_image(key)
+        return False
+    value, at = _STAMPED_AT.get((source or '') + '_updated', (None, None))
+    if source is None:
+        _NEW_AT[key] = time.monotonic()
+        _stamp(stamp_key)
+    elif value is not None and value == CACHE.get(source + '_updated'):
+        _NEW_AT[key] = at
+        _stamp(stamp_key, at=at)
+    else:
+        _NEW_AT[key] = None
+        CACHE[stamp_key] = CACHE.get(source + '_updated') or time.time()
+    _persist(key)
+    return True
+
+
 def _note_unchanged(label, cache_key, url):
     """Handle a 304 for an image product. True => the caller should return.
 
@@ -1655,6 +1787,7 @@ def _note_unchanged(label, cache_key, url):
     through to its fallback URL.
     """
     if CACHE.get(cache_key):
+        _confirm_image(cache_key)
         print(f'[{time.strftime("%H:%M:%S")}] {label} unchanged (304)')
         return True
     _HTTP_LAST_MODIFIED.pop(url, None)
@@ -1698,11 +1831,11 @@ def fetch_enlil():
                     data = img
             if not data:
                 raise ValueError('empty body')
-            CACHE['enlil_image'] = data
-            CACHE['enlil_image_updated'] = time.time()
-            _persist('enlil_image')
+            new = _file_image('enlil_image', data)
             _diag_fetch('enlil', 'ok', started)
-            print(f'[{time.strftime("%H:%M:%S")}] Enlil updated ({len(data)} bytes)')
+            print(f'[{time.strftime("%H:%M:%S")}] Enlil '
+                  f'{"updated" if new else "sent again, unchanged"} '
+                  f'({len(data)} bytes)')
             return
         except Exception as e:
             last_error = e
@@ -1729,14 +1862,14 @@ def fetch_drap():
                 continue
             if not data:
                 raise ValueError('empty body')
-            CACHE['drap_image'] = data
-            CACHE['drap_image_updated'] = time.time()
-            _persist('drap_image')
+            new = _file_image('drap_image', data)
             _diag_fetch('drap', 'ok', started)
             # 'Aurora', not 'DRAP': fetch_real_drap logs the D-RAP global map.
             # Two identical "DRAP updated" lines made the journal useless for
             # telling which of the two products actually landed.
-            print(f'[{time.strftime("%H:%M:%S")}] Aurora updated ({len(data)} bytes)')
+            print(f'[{time.strftime("%H:%M:%S")}] Aurora '
+                  f'{"updated" if new else "sent again, unchanged"} '
+                  f'({len(data)} bytes)')
             return
         except Exception as e:
             last_error = e
@@ -1763,11 +1896,11 @@ def fetch_real_drap():
                 continue
             if not data:
                 raise ValueError('empty body')
-            CACHE['real_drap_image'] = data
-            CACHE['real_drap_image_updated'] = time.time()
-            _persist('real_drap_image')
+            new = _file_image('real_drap_image', data)
             _diag_fetch('real_drap', 'ok', started)
-            print(f'[{time.strftime("%H:%M:%S")}] DRAP updated ({len(data)} bytes)')
+            print(f'[{time.strftime("%H:%M:%S")}] DRAP '
+                  f'{"updated" if new else "sent again, unchanged"} '
+                  f'({len(data)} bytes)')
             return
         except Exception as e:
             last_error = e
@@ -1801,11 +1934,11 @@ def fetch_sdo():
             return
         if not data:
             raise ValueError('empty body')
-        CACHE['solar_image'] = data
-        CACHE['solar_image_updated'] = time.time()
-        _persist('solar_image')
+        new = _file_image('solar_image', data)
         _diag_fetch('sdo', 'ok', started)
-        print(f'[{time.strftime("%H:%M:%S")}] SDO updated ({len(data)} bytes)')
+        print(f'[{time.strftime("%H:%M:%S")}] SDO '
+              f'{"updated" if new else "sent again, unchanged"} '
+              f'({len(data)} bytes)')
     except Exception as e:
         _diag_fetch('sdo', 'error', started, e)
         print(f'[{time.strftime("%H:%M:%S")}] SDO image fetch failed: {e}')
@@ -2043,6 +2176,10 @@ def background_fetcher():
 def _age_of(stamp_key, now):
     """Seconds since CACHE[stamp_key], or -1 if it was never stamped.
 
+    Counted on the monotonic clock for a stamp taken by this process, so an
+    NTP step cannot make a fresh reading old (see _STAMPED_AT), and from the
+    wall clock's `now` for one restored from disk.
+
     Clamped at 0: the Pi 1 has no RTC, so a persisted epoch written after an
     NTP sync can legitimately be in the future relative to a fresh boot's
     fake-hwclock time, and a negative age renders as garbage.
@@ -2050,6 +2187,9 @@ def _age_of(stamp_key, now):
     stamp = CACHE.get(stamp_key) or 0
     if not stamp:
         return -1
+    value, at = _STAMPED_AT.get(stamp_key, (None, None))
+    if value == stamp:
+        return max(0, int(time.monotonic() - at))
     return max(0, int(now - stamp))
 
 
@@ -2189,7 +2329,8 @@ def _diagnostics_snapshot():
             'age_s': _age_of(stamp_key, now),
             'from_disk': payload_key in _DISK_RESTORED,
             # 304 vs full is the field measurement of Tier 2.2's conditional
-            # GET: on a working install the 304 count should dominate.
+            # GET. NOAA never says 304 (see _file_image), so its products only
+            # count up in http_full; age_s is what shows one has stalled.
             'http_304': fetch[product]['not_modified'],
             'http_full': fetch[product]['ok'],
         }
@@ -2427,6 +2568,13 @@ class Handler(SimpleHTTPRequestHandler):
                 'enlil_age': _age_of('enlil_image_updated', now),
                 'drap_age': _age_of('drap_image_updated', now),
                 'real_drap_age': _age_of('real_drap_image_updated', now),
+                # Which picture each of those ages belongs to, so the client
+                # can tell when the one it is showing is not it any more.
+                'muf_id': _picture_id('muf_image_png'),
+                'sdo_id': _picture_id('solar_image'),
+                'enlil_id': _picture_id('enlil_image'),
+                'drap_id': _picture_id('drap_image'),
+                'real_drap_id': _picture_id('real_drap_image'),
             })
         elif path == '/api/diagnostics':
             # Opt-in diagnostics: a read-only snapshot of counters this
@@ -3410,10 +3558,16 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import zlib
 # Re-exported so tests can monkeypatch 'hamclock_data.urlopen' / 'Request'
 # and _fetch_json picks up the fake — keeps the patch site stable across
 # refactors of the request helper.
 from urllib.request import Request, urlopen
+
+
+def picture_id(data):
+    """Names a picture by its content, as server.py's /api/health does."""
+    return '%x-%08x' % (len(data), zlib.crc32(data) & 0xffffffff)
 
 
 class HamClockData:
@@ -3463,6 +3617,17 @@ class HamClockData:
         'real-drap': '/api/real-drap',
     }
 
+    # What /api/health calls each image: '<name>_age' is the seconds since the
+    # server's copy was new (for Enlil, since its source last confirmed it), or
+    # -1 for unknown, and '<name>_id' names that copy by its content.
+    IMAGE_HEALTH = {
+        'solar-image': 'sdo',
+        'muf-map': 'muf',
+        'enlil': 'enlil',
+        'drap': 'drap',
+        'real-drap': 'real_drap',
+    }
+
     def __init__(self, server_url='http://localhost:8080'):
         """Initialize with the HamClock server URL (default localhost:8080)."""
         self.server_url = server_url.rstrip('/')
@@ -3498,6 +3663,10 @@ class HamClockData:
         # five refetches byte-identical, and the client decoded and scaled
         # each one again. The pygame client keys its decoded surfaces on this.
         self.image_changed_at = {}
+        # picture_id() of the bytes each key was last sent, kept when
+        # mark_image_undecodable drops them: until the server's copy differs
+        # from it, there is nothing new to fetch.
+        self.image_ids = {}
         # Tier 1.4 retry scheduling, both keyed by image_key.
         #   image_next_due[key]    epoch second at/after which key may be
         #                          attempted again (missing => due now)
@@ -3668,10 +3837,31 @@ class HamClockData:
             if 'health' in fetched:
                 self.health = fetched['health'] if isinstance(fetched['health'], dict) else {}
                 self.health_at = now
+                self._fetch_changed_images(now)
             if answered:
                 self.last_contact = now
             self.last_data_refresh = now
         return results
+
+    def _fetch_changed_images(self, now):
+        """Make due every image of which the server holds another copy than we do.
+
+        The panels label a picture with the server's age for it, and the two
+        arrive on different cadences: ages every minute, pictures every 15. A
+        source that came back after a stall took the 'Nh old' label off at the
+        next health poll and left the old picture up without it for up to 15
+        minutes. It also brings any new picture up within about a minute.
+
+        Compared by content, not by time: an age cannot say which of two
+        pictures that crossed each other we were sent, and clocks step. Called
+        with a health dict that has just arrived. A key we have had nothing
+        for yet is left to its own backoff.
+        """
+        for key, name in self.IMAGE_HEALTH.items():
+            theirs, ours = self.health.get(name + '_id'), self.image_ids.get(key)
+            if theirs and ours and theirs != ours:
+                self.image_next_due[key] = min(
+                    now, self.image_next_due.get(key, now))
 
     def _next_image_delay(self, key):
         """Seconds to wait before the next attempt of image `key`.
@@ -3787,6 +3977,7 @@ class HamClockData:
         new_changed = dict(self.image_changed_at)
         for key in fetched:
             new_ts[key] = now
+            self.image_ids[key] = picture_id(fetched[key])
             # A byte compare: ~0.1 ms for a 170 KB map on the Pi, against a
             # decode of hundreds of ms it avoids.
             if old_images.get(key) != fetched[key]:
@@ -3902,11 +4093,12 @@ def _log(msg):
     an exception string, and a report failure that spreads over three journal
     entries is a report failure that greps as one line and two orphans.
 
-    The kiosk runs under systemd, so stderr is the journal. A report used to
-    leave no trace there at all — the only evidence a send had happened was a
-    status-bar line that aged out after 10 s, which is no help to anyone
-    reading `journalctl -u hamclock-lite` an hour later. Flushed because the
-    interesting lines are the ones written just before something wedges."""
+    The kiosk's unit sends stderr to the journal (StandardError=journal, since
+    1.0.13; until then it went to tty7, behind the display). Without a line
+    there the only evidence of a send is a status-bar message that ages out
+    after 10 s, which is no help to anyone reading `journalctl -u
+    hamclock-kiosk` an hour later. Flushed because the interesting lines are
+    the ones written just before something wedges."""
     try:
         print(str(msg).replace('\n', ' ').replace('\r', ' '),
               file=sys.stderr, flush=True)
@@ -7204,13 +7396,8 @@ _IMAGE_LABEL = {
 # 2.1), so when the server publishes a real content age we prefer it. Absent
 # or -1 (the existing "unknown" convention at server.py's /api/health) falls
 # back to the client's own last-successful-fetch stamp.
-_HEALTH_AGE_FIELD = {
-    'solar-image': 'sdo_age',
-    'muf-map': 'muf_age',
-    'enlil': 'enlil_age',
-    'drap': 'drap_age',
-    'real-drap': 'real_drap_age',
-}
+_HEALTH_AGE_FIELD = dict(
+    (key, name + '_age') for key, name in HamClockData.IMAGE_HEALTH.items())
 
 # Consecutive failed attempts before a feed is called "down" rather than
 # "no data yet". With hamclock_data.IMAGE_RETRY_BACKOFF = (5, 10, 20, 40, 60)
@@ -11387,7 +11574,7 @@ done
 # text itself. scripts/sync_installers.py stamps it from the repo VERSION file
 # and --check fails the build if the two drift.
 sudo tee "$INSTALL_DIR/VERSION" > /dev/null << 'HCVERSIONTXT'
-1.0.12
+1.0.13
 HCVERSIONTXT
 sudo chown root:root "$INSTALL_DIR/VERSION"
 sudo chmod 0644 "$INSTALL_DIR/VERSION"
@@ -11877,6 +12064,10 @@ User=$SERVICE_USER
 Environment=HAMCLOCK_SERVICE_USER=$SERVICE_USER
 StandardInput=tty
 StandardOutput=tty
+# stderr would follow stdout to tty7, behind the display. It is the client's
+# log (a report that could not be sent, a crash), so keep it readable:
+#   journalctl -u hamclock-kiosk
+StandardError=journal
 TTYPath=/dev/tty7
 TTYReset=yes
 TTYVHangup=yes

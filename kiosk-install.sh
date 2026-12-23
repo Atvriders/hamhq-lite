@@ -611,6 +611,10 @@ User=$SERVICE_USER
 Environment=HAMCLOCK_SERVICE_USER=$SERVICE_USER
 StandardInput=tty
 StandardOutput=tty
+# stderr would follow stdout to tty7, behind the display. It is the client's
+# log (a report that could not be sent, a crash), so keep it readable:
+#   journalctl -u hamclock-kiosk
+StandardError=journal
 TTYPath=/dev/tty7
 TTYReset=yes
 TTYVHangup=yes

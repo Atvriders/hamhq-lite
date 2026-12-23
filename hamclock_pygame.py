@@ -41,11 +41,12 @@ def _log(msg):
     an exception string, and a report failure that spreads over three journal
     entries is a report failure that greps as one line and two orphans.
 
-    The kiosk runs under systemd, so stderr is the journal. A report used to
-    leave no trace there at all — the only evidence a send had happened was a
-    status-bar line that aged out after 10 s, which is no help to anyone
-    reading `journalctl -u hamclock-lite` an hour later. Flushed because the
-    interesting lines are the ones written just before something wedges."""
+    The kiosk's unit sends stderr to the journal (StandardError=journal, since
+    1.0.13; until then it went to tty7, behind the display). Without a line
+    there the only evidence of a send is a status-bar message that ages out
+    after 10 s, which is no help to anyone reading `journalctl -u
+    hamclock-kiosk` an hour later. Flushed because the interesting lines are
+    the ones written just before something wedges."""
     try:
         print(str(msg).replace('\n', ' ').replace('\r', ' '),
               file=sys.stderr, flush=True)
@@ -3343,13 +3344,8 @@ _IMAGE_LABEL = {
 # 2.1), so when the server publishes a real content age we prefer it. Absent
 # or -1 (the existing "unknown" convention at server.py's /api/health) falls
 # back to the client's own last-successful-fetch stamp.
-_HEALTH_AGE_FIELD = {
-    'solar-image': 'sdo_age',
-    'muf-map': 'muf_age',
-    'enlil': 'enlil_age',
-    'drap': 'drap_age',
-    'real-drap': 'real_drap_age',
-}
+_HEALTH_AGE_FIELD = dict(
+    (key, name + '_age') for key, name in HamClockData.IMAGE_HEALTH.items())
 
 # Consecutive failed attempts before a feed is called "down" rather than
 # "no data yet". With hamclock_data.IMAGE_RETRY_BACKOFF = (5, 10, 20, 40, 60)

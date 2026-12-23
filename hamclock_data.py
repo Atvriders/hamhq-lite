@@ -9,10 +9,16 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import zlib
 # Re-exported so tests can monkeypatch 'hamclock_data.urlopen' / 'Request'
 # and _fetch_json picks up the fake — keeps the patch site stable across
 # refactors of the request helper.
 from urllib.request import Request, urlopen
+
+
+def picture_id(data):
+    """Names a picture by its content, as server.py's /api/health does."""
+    return '%x-%08x' % (len(data), zlib.crc32(data) & 0xffffffff)
 
 
 class HamClockData:
@@ -62,6 +68,17 @@ class HamClockData:
         'real-drap': '/api/real-drap',
     }
 
+    # What /api/health calls each image: '<name>_age' is the seconds since the
+    # server's copy was new (for Enlil, since its source last confirmed it), or
+    # -1 for unknown, and '<name>_id' names that copy by its content.
+    IMAGE_HEALTH = {
+        'solar-image': 'sdo',
+        'muf-map': 'muf',
+        'enlil': 'enlil',
+        'drap': 'drap',
+        'real-drap': 'real_drap',
+    }
+
     def __init__(self, server_url='http://localhost:8080'):
         """Initialize with the HamClock server URL (default localhost:8080)."""
         self.server_url = server_url.rstrip('/')
@@ -97,6 +114,10 @@ class HamClockData:
         # five refetches byte-identical, and the client decoded and scaled
         # each one again. The pygame client keys its decoded surfaces on this.
         self.image_changed_at = {}
+        # picture_id() of the bytes each key was last sent, kept when
+        # mark_image_undecodable drops them: until the server's copy differs
+        # from it, there is nothing new to fetch.
+        self.image_ids = {}
         # Tier 1.4 retry scheduling, both keyed by image_key.
         #   image_next_due[key]    epoch second at/after which key may be
         #                          attempted again (missing => due now)
@@ -267,10 +288,31 @@ class HamClockData:
             if 'health' in fetched:
                 self.health = fetched['health'] if isinstance(fetched['health'], dict) else {}
                 self.health_at = now
+                self._fetch_changed_images(now)
             if answered:
                 self.last_contact = now
             self.last_data_refresh = now
         return results
+
+    def _fetch_changed_images(self, now):
+        """Make due every image of which the server holds another copy than we do.
+
+        The panels label a picture with the server's age for it, and the two
+        arrive on different cadences: ages every minute, pictures every 15. A
+        source that came back after a stall took the 'Nh old' label off at the
+        next health poll and left the old picture up without it for up to 15
+        minutes. It also brings any new picture up within about a minute.
+
+        Compared by content, not by time: an age cannot say which of two
+        pictures that crossed each other we were sent, and clocks step. Called
+        with a health dict that has just arrived. A key we have had nothing
+        for yet is left to its own backoff.
+        """
+        for key, name in self.IMAGE_HEALTH.items():
+            theirs, ours = self.health.get(name + '_id'), self.image_ids.get(key)
+            if theirs and ours and theirs != ours:
+                self.image_next_due[key] = min(
+                    now, self.image_next_due.get(key, now))
 
     def _next_image_delay(self, key):
         """Seconds to wait before the next attempt of image `key`.
@@ -386,6 +428,7 @@ class HamClockData:
         new_changed = dict(self.image_changed_at)
         for key in fetched:
             new_ts[key] = now
+            self.image_ids[key] = picture_id(fetched[key])
             # A byte compare: ~0.1 ms for a 170 KB map on the Pi, against a
             # decode of hundreds of ms it avoids.
             if old_images.get(key) != fetched[key]:

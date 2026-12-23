@@ -5,6 +5,7 @@ anywhere in the test session. Every later phase (perf harness, theme
 pixel-sample, wizard --inject-events bench) assumes these are in place.
 """
 import os
+import sys
 import tempfile
 import threading
 
@@ -58,3 +59,17 @@ def _render_thread_priority_untouched():
     after = _main_thread_nice()
     assert before == after, (
         'the main (render) thread was reniced from %r to %r' % (before, after))
+
+
+@pytest.fixture(autouse=True)
+def _image_ages_start_fresh():
+    """server.py remembers, per product, when the picture it holds was new and
+    which ones it held before. Tests swap CACHE under it, so what one test
+    filed must not date another's pictures."""
+    server = sys.modules.get('server')
+    memories = [getattr(server, name, None) for name in
+                ('_NEW_AT', '_SEEN', '_IDS', '_STAMPED_AT')]
+    for memory in memories:
+        if memory is not None:
+            memory.clear()
+    yield
